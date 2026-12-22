@@ -4,6 +4,11 @@ import { el } from './charts.js';
 import { THEMES, options } from './themes.js';
 
 const HOST = 'https://tiles.openfreemap.org/styles/', live = new Set();
+// [na małym kafelku, w oknie treningu]
+const WHY = {
+  gl: ['Przeglądarka blokuje mapę. Kliknij, żeby zobaczyć dlaczego.', 'Mapa potrzebuje akceleracji grafiki (WebGL), a w tej przeglądarce jest wyłączona. W Chrome i Edge włączysz ją tak: Ustawienia, System, „Użyj akceleracji graficznej”, potem uruchom przeglądarkę ponownie.'],
+  net: ['Mapa się nie wczytała.', 'Nie udało się połączyć z tiles.openfreemap.org. Najczęściej blokuje to dodatek do blokowania reklam, VPN albo sieć.'],
+};
 let ready;
 function library() {
   ready ??= new Promise((ok, fail) => {
@@ -52,35 +57,57 @@ export function mapBox(lines, fallback, { interactive = false, gradient, label =
   let dot;
   box.mark = (p) => { if (dot) { dot.getElement().hidden = !p; if (p) dot.setLngLat([p[1], p[0]]); } };
   if (!options.map) return box;
+  // Gdy mapy nie da się pokazać, zostaje rysunek trasy i jedno zdanie, dlaczego.
+  const fail = (why) => {
+    box.classList.remove('ready'); box.querySelectorAll('.canvas, .credit, .map-note').forEach((e) => e.remove());
+    const again = el('button', { class: 'pill' }, 'Spróbuj ponownie');
+    again.onclick = (e) => { e.stopPropagation(); tries = 0; box.querySelector('.map-note').remove(); begin(); };
+    again.onkeydown = (e) => e.stopPropagation();
+    box.append(el('div', { class: 'map-note' }, el('p', {}, WHY[why][interactive ? 1 : 0]), interactive && again));
+  };
+  let tries = 0;
   const begin = async () => {
-    let map;
+    let map, gl;
+    try { gl = await library(); } catch { return fail('net'); }
+    if (!box.isConnected) return;
+    const pts = lines.flat(), xs = pts.map((p) => p[1]), ys = pts.map((p) => p[0]), holder = el('div', { class: 'canvas' });
+    box.append(holder);
+    const quit = (why) => {
+      clearTimeout(late);
+      if (map && !live.has(map)) return; // okno już zamknięte
+      if (map) { live.delete(map); map.remove(); }
+      holder.remove(); dot = null;
+      if (why === 'net' && ++tries < 3) setTimeout(() => box.isConnected && begin(), tries * 1500); else fail(why);
+    };
+    const late = setTimeout(() => quit('net'), 20000);
     try {
-      const gl = await library();
-      if (!box.isConnected) return;
-      const pts = lines.flat(), xs = pts.map((p) => p[1]), ys = pts.map((p) => p[0]), holder = el('div', { class: 'canvas' });
-      box.append(holder);
       map = new gl.Map({ container: holder, style: HOST + THEMES[options.theme].map, interactive, attributionControl: false, cooperativeGestures: false,
         bounds: [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], fitBoundsOptions: { padding: { top: interactive ? 44 : 20, left: interactive ? 44 : 22, right: interactive ? 52 : 22, bottom: interactive ? 48 : 34 }, maxZoom: 16 } });
-      live.add(map);
-      const quit = () => { if (!live.has(map)) return; live.delete(map); map.remove(); holder.remove(); };
-      const late = setTimeout(quit, 15000);
-      map.on('error', () => { if (!map.isStyleLoaded() && !box.classList.contains('ready')) { clearTimeout(late); quit(); } });
-      map.on('load', () => {
-        clearTimeout(late); tone(map); box.append(credit());
-        const ink = color('--ma'), many = lines.length > 1;
-        map.addSource('trasa', { type: 'geojson', lineMetrics: true, data: { type: 'FeatureCollection', features: lines.map((l) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l.map((p) => [p[1], p[0]]) } })) } });
-        const layer = (id, paint) => map.addLayer({ id, type: 'line', source: 'trasa', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint });
-        if (!many) layer('obrys', { 'line-color': THEMES[options.theme].light ? '#fff' : '#0b1622', 'line-width': 8, 'line-opacity': 0.75 });
-        layer('linia', { 'line-width': many ? 2.5 : 4.5, 'line-opacity': many ? 0.7 : 1, ...(gradient ? { 'line-gradient': ['interpolate', ['linear'], ['line-progress'], ...gradient] } : { 'line-color': ink }) });
-        if (!many) {
-          const pin = (cls, p) => new gl.Marker({ element: el('i', { class: `pin ${cls}` }) }).setLngLat([p[1], p[0]]).addTo(map);
-          pin('end-pin', lines[0].at(-1)); pin('start-pin', lines[0][0]);
-          if (interactive) { dot = pin('dot-pin', lines[0][0]); dot.getElement().hidden = true; }
-        }
-        if (interactive) map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
-        box.classList.add('ready');
-      });
-    } catch { if (map && live.delete(map)) map.remove(); box.querySelector('.canvas')?.remove(); box.querySelector('.credit')?.remove(); box.classList.remove('ready'); }
+    } catch { return quit('gl'); }
+    live.add(map);
+    let missing = 0;
+    // Pojedynczy nieudany kafelek nie wyłącza mapy. Bez stylu i spisu kafelków nie ma jednak czego rysować.
+    map.on('error', (e) => {
+      const url = e.error?.url ?? e.error?.message ?? '';
+      if (/\/(styles\/\w+|planet)\/?$/.test(url.trim())) quit('net'); else if (/\.pbf/.test(url) && /planet/.test(url) && ++missing === 4) quit('net');
+    });
+    map.on('style.load', () => {
+      clearTimeout(late);
+      try { tone(map); } catch { /* mapa zostaje w kolorach dostawcy */ }
+      box.append(credit());
+      const ink = color('--ma'), many = lines.length > 1;
+      map.addSource('trasa', { type: 'geojson', lineMetrics: true, data: { type: 'FeatureCollection', features: lines.map((l) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l.map((p) => [p[1], p[0]]) } })) } });
+      const layer = (id, paint) => map.addLayer({ id, type: 'line', source: 'trasa', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint });
+      if (!many) layer('obrys', { 'line-color': THEMES[options.theme].light ? '#fff' : '#0b1622', 'line-width': 8, 'line-opacity': 0.75 });
+      layer('linia', { 'line-width': many ? 2.5 : 4.5, 'line-opacity': many ? 0.7 : 1, ...(gradient ? { 'line-gradient': ['interpolate', ['linear'], ['line-progress'], ...gradient] } : { 'line-color': ink }) });
+      if (!many) {
+        const pin = (cls, p) => new gl.Marker({ element: el('i', { class: `pin ${cls}` }) }).setLngLat([p[1], p[0]]).addTo(map);
+        pin('end-pin', lines[0].at(-1)); pin('start-pin', lines[0][0]);
+        if (interactive) { dot = pin('dot-pin', lines[0][0]); dot.getElement().hidden = true; }
+      }
+      if (interactive) map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
+      box.classList.add('ready');
+    });
   };
   // Mapa wczytuje się dopiero, gdy ją widać.
   const watch = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { watch.disconnect(); begin(); } }, { rootMargin: '200px' });

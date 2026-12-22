@@ -41,7 +41,7 @@ function body(a) {
   const charts = t ? clean([t.v && chart(a.kind === 'run' ? 'Tempo' : 'Prędkość', 'ca', smooth(t.v), (v) => speed(a, v)), t.hr && chart('Tętno', 'cc', t.hr, (v) => `${v} ud./min`), t.alt && chart('Wysokość', 'cd', t.alt, (v) => `${num(v)} m n.p.m.`)].map((x) => x || null)) : [];
   const zones = a.zones && a.zones.reduce((s, v) => s + v, 0), like = similar(a);
   return el('div', { class: `detail-body ${map ? '' : 'nomap'}` },
-    el('div', { class: 'left' }, map, map?.colored && el('div', { class: 'legend' }, [['cb', 'wolniej'], ['ca', 'średnio'], ['ce', 'szybciej']].map(([c, n]) => el('span', {}, el('i', { class: c }), n))),
+    el('div', { class: 'left' }, map, map?.colored && el('div', { class: 'legend tempo' }, [['cb', 'wolniej'], ['ca', 'średnio'], ['ce', 'szybciej']].map(([c, n]) => el('span', {}, el('i', { class: c }), n))),
       a.exercises?.length > 0 && el('ul', { class: 'exercises' }, a.exercises.map((e) => el('li', {}, el('b', {}, e.title), el('p', {}, e.sets.map(([kg, r]) => el('span', { class: 'chip' }, kg ? `${num(kg, kg % 1 ? 1 : 0)} kg × ${r}` : `${r} powt.`))))))),
     el('div', { class: 'right' }, el('dl', { class: 'facts' }, facts.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))), like && el('p', { class: 'like' }, like), charts,
       t?.splits?.length > 1 && el('section', { class: 'chart splits ca' }, el('h3', {}, a.kind === 'run' ? 'Kilometr po kilometrze' : 'Kilometry'), (() => {
