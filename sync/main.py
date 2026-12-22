@@ -20,6 +20,7 @@ from .merge import combine
 log = logging.getLogger("sync")
 HISTORY = 366
 REFRESH = 10  # tyle ostatnich dni Garmina pobieramy ponownie, bo zegarek synchronizuje się z opóźnieniem
+SHAPE = 2  # zwiększ, gdy z Garmina pobieramy nowe pola: cała historia pobierze się jeszcze raz
 STRAVA_KEEP = timedelta(days=7)  # regulamin Stravy: kopia najwyżej 7 dni
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "site/data/data.enc.json"
@@ -48,8 +49,11 @@ def explain(e: Exception) -> str:
     return f"Nieoczekiwana odpowiedź ({type(e).__name__})."
 
 
-def sync_garmin(env, st, today, first):
+def sync_garmin(env, st, now, first):
+    today = now.astimezone(TZ).date()
     old = st.get("garmin") or {}
+    if old.get("shape") != SHAPE:
+        old = {}
     start = first
     if old.get("days"):
         start = max(first, datetime.fromisoformat(old["at"]).date() - timedelta(days=REFRESH))
@@ -58,10 +62,10 @@ def sync_garmin(env, st, today, first):
     for d, v in new["days"].items():
         days[d] = {**days.get(d, {}), **v}
     acts = [a for a in old.get("activities") or [] if first.isoformat() <= a["date"] < start.isoformat()]
-    return {"days": days, "activities": acts + new["activities"], "warnings": new["warnings"]}
+    return {"shape": SHAPE, "days": days, "activities": acts + new["activities"], "warnings": new["warnings"]}
 
 
-def sync_strava(env, st, today, first):
+def sync_strava(env, st, now, first):
     args = env["STRAVA_CLIENT_ID"], env["STRAVA_CLIENT_SECRET"]
     code, saved = env.get("STRAVA_CODE"), st.get("strava_token")
     if saved and st.get("strava_code") == code:
@@ -74,10 +78,14 @@ def sync_strava(env, st, today, first):
                 raise CodeExpired from None
             raise
         st["strava_code"] = code
-    return {"activities": strava.fetch(access, first)}
+    acts = strava.fetch(access, first)
+    tracks = strava.fetch_tracks(access, acts, (st.get("strava") or {}).get("tracks") or {}, now)
+    for a in acts:
+        a["track"] = (tracks.get(a["id"].split(":")[1]) or {}).get("track")
+    return {"activities": acts, "tracks": tracks}
 
 
-def sync_hevy(env, st, today, first):
+def sync_hevy(env, st, now, first):
     return {"activities": hevy.fetch(env["HEVY_API_KEY"], first)}
 
 
@@ -97,7 +105,7 @@ def build(env, st, now):
             status[name] = {"state": "off"}
             continue
         try:
-            st[name] = {**fn(env, st, today, first), "at": now.isoformat()}
+            st[name] = {**fn(env, st, now, first), "at": now.isoformat()}
             status[name] = {"state": "ok", "at": now.isoformat()}
             if st[name].get("warnings"):
                 status[name]["message"] = "Brakuje: " + "; ".join(st[name]["warnings"])

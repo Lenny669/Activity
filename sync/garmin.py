@@ -104,12 +104,20 @@ def parse_activity(a):
         return None
     dist = pick(a, "distance", "summaryDTO.distance")
     dur = pick(a, "duration", "summaryDTO.duration") or 0
+    zones = [round((a.get(f"hrTimeInZone_{i}") or 0) / 60) for i in range(1, 6)]
     return activity(
         "garmin", pick(a, "activityId"), parse_utc(start), dur / 60,
         pick(a, "activityType.typeKey", "activityTypeDTO.typeKey"), a.get("activityName"),
         km=dist / 1000 if dist else None,
         elev=pick(a, "elevationGain", "summaryDTO.elevationGain"),
         hr=pick(a, "averageHR", "summaryDTO.averageHR"),
+        **{k: round(v, d) if isinstance(v, (int, float)) and v > 0 else None for k, d, v in (
+            ("hr_max", 0, pick(a, "maxHR", "summaryDTO.maxHR")),
+            ("kcal", 0, pick(a, "calories", "summaryDTO.calories")),
+            ("cadence", 0, pick(a, "averageRunningCadenceInStepsPerMinute", "summaryDTO.averageRunCadence")),
+            ("effect", 1, pick(a, "aerobicTrainingEffect", "summaryDTO.trainingEffect")),
+        )},
+        zones=zones if any(zones) else None,
     )
 
 

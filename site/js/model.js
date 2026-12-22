@@ -1,8 +1,8 @@
 export const KINDS = {
-  run: { label: 'Bieg', color: '#ffffff' },
-  ride: { label: 'Rower', color: '#28a9dd' },
-  strength: { label: 'Siłownia', color: '#8d8bff' },
-  other: { label: 'Inne', color: '#ee7557' },
+  run: { label: 'Bieg', color: 'var(--ma)' },
+  ride: { label: 'Rower', color: 'var(--md)' },
+  strength: { label: 'Siłownia', color: 'var(--me)' },
+  other: { label: 'Inne', color: 'var(--mc)' },
 };
 export const MUSCLES = {
   chest: 'Klatka', shoulders: 'Barki', triceps: 'Triceps', biceps: 'Biceps', lats: 'Najszerszy grzbietu', upper_back: 'Górne plecy',

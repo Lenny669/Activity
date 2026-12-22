@@ -27,6 +27,21 @@ def parse_utc(value: str) -> datetime:
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
+def encode_line(points) -> str:
+    """Punkty [szerokość, długość] w formacie "encoded polyline"."""
+    out, last = "", (0, 0)
+    for p in points:
+        cur = tuple(round(v * 1e5) for v in p)
+        for d in (cur[0] - last[0], cur[1] - last[1]):
+            d = ~(d << 1) if d < 0 else d << 1
+            while d >= 32:
+                out += chr((32 | (d & 31)) + 63)
+                d >>= 5
+            out += chr(d + 63)
+        last = cur
+    return out
+
+
 def activity(source, id_, start: datetime, minutes, sport, name, km=None, elev=None, hr=None, **extra):
     local = start.astimezone(TZ)
     return {

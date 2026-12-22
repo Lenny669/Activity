@@ -5,9 +5,10 @@ import random
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from .common import activity
+from .common import activity, encode_line
 from .main import HISTORY
 from .merge import combine
+from .strava import parse_streams
 
 PLANS = [
     ("Push", [("Wyciskanie sztangi", "chest", 72, 6, 4), ("Wyciskanie nad głowę", "shoulders", 44, 8, 3),
@@ -19,30 +20,33 @@ PLANS = [
 ]
 
 
-def polyline(points):
-    out, last = "", (0, 0)
-    for p in points:
-        cur = tuple(round(v * 1e5) for v in p)
-        for d in (cur[0] - last[0], cur[1] - last[1]):
-            d = ~(d << 1) if d < 0 else d << 1
-            while d >= 32:
-                out += chr((32 | (d & 31)) + 63)
-                d >>= 5
-            out += chr(d + 63)
-        last = cur
-    return out
-
-
 def loop(rnd, km):
-    """Wymyślona pętla o podanej długości, na środku Bałtyku."""
+    """Wymyślona pętla o podanej długości w Puszczy Kampinoskiej."""
     a, b = rnd.uniform(0, 6), rnd.uniform(0, 6)
     r = km / 6.6 / 111
-    pts = []
+    lat, lon, pts = 52.325 + rnd.uniform(-.02, .02), 20.62 + rnd.uniform(-.05, .05), []
     for i in range(61):
         t = i / 60 * 2 * math.pi
         q = r * (1 + .28 * math.sin(2 * t + a) + .14 * math.sin(3 * t + b) + .04 * math.sin(9 * t))
-        pts.append((55.5 + q * math.sin(t) * .8, 18.5 + q * math.cos(t) * 1.75))
-    return polyline(pts)
+        pts.append((lat + q * math.sin(t) * .8, lon + q * math.cos(t) * 1.6))
+    return pts
+
+
+def track(rnd, pts, km, minutes, hr):
+    """Wymyślony przebieg treningu w formacie strumieni Stravy."""
+    n = int(minutes * 60 / 5)
+    v = [1 + .07 * math.sin(i / n * 9) + rnd.gauss(0, .035) for i in range(n)]
+    total, d, out = sum(v), 0, {k: [] for k in ("time", "distance", "heartrate", "altitude", "latlng")}
+    for i in range(n):
+        d += v[i] / total
+        q = min(d, .9999) * (len(pts) - 1)
+        a, b, f = pts[int(q)], pts[int(q) + 1], q % 1
+        out["latlng"].append([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f])
+        out["time"].append(i * 5)
+        out["distance"].append(d * km * 1000)
+        out["heartrate"].append(round(hr - 24 * math.exp(-i / 40) + 9 * i / n + 40 * (v[i] - 1)))
+        out["altitude"].append(92 + 9 * math.sin(d * 11) + 5 * math.sin(d * 31))
+    return parse_streams({k: {"data": x} for k, x in out.items()})
 
 
 def build(end=date(2026, 12, 22)):
@@ -60,9 +64,14 @@ def build(end=date(2026, 12, 22)):
             n += 1
             load += minutes
             start = datetime(d.year, d.month, d.day, hour, rnd.randrange(60), tzinfo=timezone.utc)
-            acts.append(activity(src, n, start, minutes, sport, name, **kw))
             if src == "garmin":
-                acts.append(activity("strava", n, start, minutes, sport, name, route=loop(rnd, kw["km"]), **kw))
+                pts = loop(rnd, kw["km"])
+                acts.append(activity("strava", n, start, minutes, sport, name, route=encode_line(pts), **kw,
+                                     track=track(rnd, pts, kw["km"], minutes, kw["hr"]) if i > HISTORY - 60 else None))
+                share = (.08, .3, .36, .2, .06) if kw["hr"] < 155 else (.05, .12, .25, .4, .18)
+                kw |= {"kcal": round(minutes * 11.5), "hr_max": round(kw["hr"] + 17), "effect": round(rnd.uniform(2.4, 4.2), 1),
+                       "cadence": 168 if sport == "running" else None, "zones": [round(minutes * x) for x in share]}
+            acts.append(activity(src, n, start, minutes, sport, name, **kw))
 
         wd, off = d.weekday(), rnd.random() < 0.14 or 200 < i < 208
         if not off and wd in (1, 3, 6):

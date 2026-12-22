@@ -94,6 +94,7 @@ def test_strava_rotates_token_and_drops_old_copy(monkeypatch):
         return "access", f"r{len(used)}"
     monkeypatch.setattr(strava, "get_token", tok)
     monkeypatch.setattr(strava, "fetch", lambda *a: [act("strava", "2026-12-21T07:00:00Z", 30, "Run")])
+    monkeypatch.setattr(strava, "fetch_tracks", lambda *a: {})
     st = {}
     main.build(env, st, NOW)
     main.build(env, st, NOW)
@@ -133,3 +134,50 @@ def test_keys_from_pasted_template():
 def test_plain_secrets_are_untouched():
     assert keys.load({"DASHBOARD_PASSWORD": "pies: kot = 123456 x", "GARMIN_PERSONAL_API_KEY": "k"}) == {
         "DASHBOARD_PASSWORD": "pies: kot = 123456 x", "GARMIN_PERSONAL_API_KEY": "k"}
+
+
+def streams(n=601, stop=(200, 260)):
+    d, dist, moving = 0, [], []
+    for i in range(n):
+        go = not stop[0] <= i < stop[1]
+        d += 3 if go and i else 0
+        dist.append(d)
+        moving.append(go)
+    return {k: {"data": v} for k, v in {"time": list(range(n)), "distance": dist, "moving": moving, "heartrate": [150] * n,
+                                        "altitude": [100.0] * n, "latlng": [[52 + i / 1e5, 21] for i in range(n)]}.items()}
+
+
+def test_streams_become_chart_points_and_kilometres_without_stops():
+    t = strava.parse_streams(streams())
+    assert len(t["t"]) == len(t["hr"]) == len(t["v"]) == len(t["km"]) <= strava.POINTS
+    assert t["t"][-1] == 540 and t["km"][-1] == 1.62
+    assert [s[0] for s in t["splits"]] == [1.0, 0.62] and sum(s[1] for s in t["splits"]) == 540
+    assert max(v for v in t["v"] if v is not None) < 3.6
+
+
+def test_streams_tolerate_gaps():
+    s = streams()
+    for k in ("latlng", "heartrate", "moving", "altitude", "distance"):
+        s.pop(k)
+        assert strava.parse_streams(s)["t"]
+    assert strava.parse_streams({}) is None
+
+
+def test_tracks_are_cached_limited_and_refreshed():
+    calls = []
+
+    class R:
+        status_code, ok = 200, True
+        json = staticmethod(streams)
+
+    class Session:
+        def get(self, url, **kw):
+            calls.append(url)
+            return R
+    acts = [{**act("strava", f"2026-12-{d:02d}T07:00:00Z", 30, "Run"), "id": f"strava:{d}"} for d in range(1, 11)]
+    got = strava.fetch_tracks("t", acts, {}, NOW, limit=4, session=Session())
+    assert sorted(got) == ["10", "7", "8", "9"] and len(calls) == 4
+    got = strava.fetch_tracks("t", acts, got, NOW, limit=20, session=Session())
+    assert len(got) == 10 and len(calls) == 10
+    strava.fetch_tracks("t", acts, got, NOW + timedelta(days=6), limit=20, session=Session())
+    assert len(calls) == 20

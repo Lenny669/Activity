@@ -5,12 +5,15 @@ GitHub Actions pobiera dane kilka razy dziennie, szyfruje je Twoim hasłem i pub
 
 ## Co widać
 
-- **Dziś**: gotowość, tydzień treningów, ostatnia trasa, kroki i obciążenie. Strzałkami przejdziesz do poprzednich dni.
-- **Zdrowie**: sen, HRV, stres, Body Battery, tętno spoczynkowe i VO₂ max z ostatnich 28 dni.
-- **Treningi**: lista, godziny tydzień po tygodniu, podział czasu oraz ciężary i serie z Hevy.
-- **Źródła**: czy każda aplikacja działa i kiedy ostatnio pobrano z niej dane.
+- **Dziś**, **Zdrowie**, **Treningi**: pojedynczy dzień, tydzień albo miesiąc. Tydzień i miesiąc to 7 i 30 dni do wybranego dnia, porównane z poprzednimi.
+- **Kalendarz**: cały rok dzień po dniu. Kliknięcie otwiera wybrany dzień.
+- **Cele**: tygodniowe cele treningu, biegania, snu i kroków. Startują z Twojej mediany, zmienisz je przyciskami.
+- **Odkrycia**: rekordy oraz to, co w Twoich danych chodzi w parze, na przykład długość snu i HRV.
+- **Ustawienia**: 12 stylów, nasycenie kolorów, przezroczystość szkła, mapa i stan aplikacji.
 
-Ikona kropli otwiera suwak przezroczystości szkła. Ustawienie zapamiętuje przeglądarka na danym urządzeniu.
+Kliknięcie treningu otwiera szczegóły: mapę, tempo, tętno i wysokość na trasie, kilometry, strefy tętna albo serie z Hevy. Przebieg na trasie jest dostępny dla 60 ostatnich treningów ze Stravy i dociąga się po 30 na odświeżenie.
+
+Styl, cele i inne ustawienia zapamiętuje przeglądarka na danym urządzeniu.
 
 Gotowość liczy ta strona, a nie Garmin: porównuje HRV, tętno spoczynkowe i sen z Twoimi 60 poprzednimi dniami. 50 to typowy dzień.
 
@@ -65,6 +68,7 @@ Po zgodzie przeglądarka pokaże pustą stronę. Skopiuj z jej adresu wartość 
 - Strona i repozytorium są publiczne, ale dane są zaszyfrowane (AES-256-GCM, klucz z hasła przez PBKDF2, 600 tys. iteracji). Zaszyfrowany plik może pobrać każdy, więc siła hasła ma znaczenie.
 - Klucze są tylko w sekretach GitHuba. Token Stravy i kopia danych leżą zaszyfrowane na gałęzi `state`, która nie ma historii.
 - Kopia danych ze Stravy znika po 7 dniach bez odświeżenia, zgodnie z jej zasadami API.
+- Mapę dostarcza [OpenFreeMap](https://openfreemap.org/privacy/). Widzi, o jaki fragment mapy prosi przeglądarka (czyli okolicę treningu) i jej adres IP. Nie dostaje przebiegu trasy, treningów ani hasła. Mapę można wyłączyć w Ustawieniach.
 - Klucz Garmina wygasa najpóźniej po roku. Strona pokaże wtedy „Problem z danymi”.
 
 ## Praca lokalna
@@ -83,4 +87,9 @@ python -m http.server -d site
 - [ewright3/hevy-py](https://github.com/ewright3/hevy-py): opis API Hevy
 - [Manrope](https://github.com/sharanda/manrope) (OFL): krój pisma
 - [Lucide](https://lucide.dev) (ISC): ikony
-- [Zdjęcie gór](https://unsplash.com/photos/Dxod5pdRtsk): Peter Thomas, Unsplash
+- [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) (BSD-3): mapa. Kafelki: [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://www.openmaptiles.org), dane [OpenStreetMap](https://www.openstreetmap.org/copyright)
+
+### Zdjęcia
+
+- Unsplash: [Jezioro](https://unsplash.com/photos/Dxod5pdRtsk) (Peter Thomas), [Dolina](https://unsplash.com/photos/M6XC789HLe8) (Aniket Doele), [Paproć](https://unsplash.com/photos/_1UF_3TlKcQ), [Fala](https://unsplash.com/photos/Ai2TRdvI6gM) (Nattu Adnan), [Kanion](https://unsplash.com/photos/WeYamle9fDM) (Ashim D'Silva), [Pomost](https://unsplash.com/photos/ces8_Bo7bhQ), [Dalia](https://unsplash.com/photos/iGrsa9rL11o) (Tj Holowaychuk), [Płatki](https://unsplash.com/photos/MpTdvXlAsVE) (Martin Adams), [Pastel](https://unsplash.com/photos/q8XSCZYh6D8) (Viktor Forgacs)
+- Pexels: [Noc](https://www.pexels.com/photo/2440024/)
