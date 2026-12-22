@@ -25,7 +25,7 @@ export function settings(repaint) {
       el('div', { class: 'swatches', 'aria-hidden': 'true' }, [...'abcde'].map((c, i) => el('i', { class: `c${c}`, style: `height:${[100, 72, 88, 58, 80][i]}%` }))), note('Każda dana ma swój stały kolor: sen zawsze ten sam, tętno zawsze ten sam.')),
     tile('Szkło', null, 'cd', el('label', { for: 'range' }, 'Przezroczystość', out), range, el('p', { class: 'ends' }, el('span', {}, 'mleczne'), el('span', {}, 'przezroczyste')), note('Przesuwaj i patrz na kafelki obok.')),
     tile('Mapa', null, 'ce', segments('Mapa', { on: 'Włączona', off: 'Wyłączona' }, options.map ? 'on' : 'off', (k) => save({ map: k === 'on' })),
-      note('Mapę daje OpenFreeMap. Widzi, jaki fragment mapy oglądasz, ale nie dostaje Twojej trasy ani danych. Po wyłączeniu zostaje sam kształt trasy.')),
+      note('Mapę daje OpenFreeMap. Widzi, jaki fragment mapy oglądasz, a w widoku 3D to samo widzi serwer Amazon z wysokościami terenu. Nikt nie dostaje Twojej trasy ani danych. Po wyłączeniu zostaje sam kształt trasy.')),
     tile('Źródła danych', '7 razy dziennie', 'two feeds', el('ul', {}, Object.entries(S.data.sources).map(([k, s]) => el('li', { class: s.state }, el('i'), el('div', {}, el('b', {}, NAME[k]), el('small', {}, s.state === 'off' ? 'niepodłączone' : what[k]())), el('small', {}, s.state === 'error' ? 'problem' : s.at ? when(s.at) : ''), s.message && el('p', { class: 'warn' }, s.message))))),
     tile('To urządzenie', null, 'device', note(S.data.demo ? 'To dane przykładowe. Hasło nie jest potrzebne.' : 'Strona pamięta hasło tylko tutaj. Po zablokowaniu poprosi o nie ponownie.'), S.data.demo ? null : lock),
   ];

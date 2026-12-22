@@ -82,7 +82,7 @@ export function mapBox(lines, fallback, { interactive = false, gradient, label =
     };
     const late = setTimeout(() => quit('net'), 20000);
     try {
-      map = new gl.Map({ container: holder, style: HOST + THEMES[options.theme].map, interactive, attributionControl: false, cooperativeGestures: false,
+      map = new gl.Map({ container: holder, style: HOST + THEMES[options.theme].map, interactive, attributionControl: false, maxPitch: 78, cooperativeGestures: false,
         bounds: [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], fitBoundsOptions: { padding: { top: interactive ? 44 : 20, left: interactive ? 44 : 22, right: interactive ? 52 : 22, bottom: interactive ? 48 : 34 }, maxZoom: 16 } });
     } catch { return quit('gl'); }
     live.add(map);

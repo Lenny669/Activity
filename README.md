@@ -13,7 +13,7 @@ GitHub Actions pobiera dane kilka razy dziennie, szyfruje je Twoim hasłem i pub
 
 Wykresy mają z boku skalę. Najechanie albo dotknięcie pokazuje wartość z wybranego dnia.
 
-Kliknięcie treningu otwiera szczegóły: mapę, tempo, tętno i wysokość na trasie, kilometry, strefy tętna albo serie z Hevy. Trasę można odtworzyć z góry albo w 3D: animacja zwalnia i przyspiesza razem z tempem, a wysokość ściany pokazuje teren. Bez mapy widok 3D też działa. Przebieg na trasie jest dostępny dla 60 ostatnich treningów ze Stravy i dociąga się po 30 na odświeżenie.
+Kliknięcie treningu otwiera szczegóły: mapę, tempo, tętno i wysokość na trasie, kilometry, strefy tętna albo serie z Hevy. Trasę można odtworzyć z góry albo w 3D: animacja zwalnia i przyspiesza razem z tempem. Mapa 3D ma prawdziwe ukształtowanie terenu (uwypuklone, skala jest podana pod mapą) oraz budynki, kamerę z bliska albo na całą trasę i pełny ekran. Bez terenu albo bez mapy widok 3D też działa, a wysokość pokazuje wtedy ściana wzdłuż trasy. Przebieg na trasie jest dostępny dla 60 ostatnich treningów ze Stravy i dociąga się po 30 na odświeżenie.
 
 Styl, cele i inne ustawienia zapamiętuje przeglądarka na danym urządzeniu.
 
@@ -70,7 +70,7 @@ Po zgodzie przeglądarka pokaże pustą stronę. Skopiuj z jej adresu wartość 
 - Strona i repozytorium są publiczne, ale dane są zaszyfrowane (AES-256-GCM, klucz z hasła przez PBKDF2, 600 tys. iteracji). Zaszyfrowany plik może pobrać każdy, więc siła hasła ma znaczenie.
 - Klucze są tylko w sekretach GitHuba. Token Stravy i kopia danych leżą zaszyfrowane na gałęzi `state`, która nie ma historii.
 - Kopia danych ze Stravy znika po 7 dniach bez odświeżenia, zgodnie z jej zasadami API.
-- Mapę dostarcza [OpenFreeMap](https://openfreemap.org/privacy/). Widzi, o jaki fragment mapy prosi przeglądarka (czyli okolicę treningu) i jej adres IP. Nie dostaje przebiegu trasy, treningów ani hasła. Mapę można wyłączyć w Ustawieniach.
+- Mapę dostarcza [OpenFreeMap](https://openfreemap.org/privacy/). Widzi, o jaki fragment mapy prosi przeglądarka (czyli okolicę treningu) i jej adres IP. Po włączeniu 3D to samo widzi serwer Amazon (AWS), z którego pobierają się wysokości terenu. Żaden z nich nie dostaje przebiegu trasy, treningów ani hasła. Mapę można wyłączyć w Ustawieniach.
 - Klucz Garmina wygasa najpóźniej po roku. Strona pokaże wtedy „Problem z danymi”.
 
 ## Praca lokalna
@@ -89,7 +89,7 @@ python -m http.server -d site
 - [ewright3/hevy-py](https://github.com/ewright3/hevy-py): opis API Hevy
 - [Manrope](https://github.com/sharanda/manrope) (OFL): krój pisma
 - [Lucide](https://lucide.dev) (ISC): ikony
-- [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) (BSD-3): mapa. Kafelki: [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://www.openmaptiles.org), dane [OpenStreetMap](https://www.openstreetmap.org/copyright)
+- [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) (BSD-3): mapa. Kafelki: [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://www.openmaptiles.org), dane [OpenStreetMap](https://www.openstreetmap.org/copyright). Wysokości terenu: [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) ([źródła](https://github.com/tilezen/joerd/blob/master/docs/attribution.md))
 
 ### Zdjęcia
 
