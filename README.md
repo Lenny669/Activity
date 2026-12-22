@@ -13,6 +13,10 @@ Ten sam trening z kilku aplikacji pojawia się raz: serie z Hevy, tętno z Garmi
 
 ## Uruchomienie
 
+Na Windowsie pobierz i uruchom [Activity-konfiguracja.cmd](Activity-konfiguracja.cmd) (przycisk **Download raw file**). Zaloguj się do GitHuba i wklej klucze w pola. Kreator zapisze sekrety, włączy GitHub Pages, połączy Stravę i uruchomi stronę. Żeby zmienić klucz, uruchom go ponownie.
+
+## Uruchomienie ręczne
+
 1. **Settings → Pages → Source**: wybierz **GitHub Actions**.
 2. **Settings → Secrets and variables → Actions → New repository secret**. Dodaj hasło i klucze aplikacji, których używasz:
 
