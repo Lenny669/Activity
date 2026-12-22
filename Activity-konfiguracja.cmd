@@ -105,7 +105,7 @@ h1{font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.01em}h1+p{ma
 .f{margin-bottom:20px}.f>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:6px}label{font-weight:600}a{color:#ffd6b8}.f a,.f .b{font-size:14px;white-space:nowrap}
 input{width:100%;height:48px;padding:0 16px;border-radius:15px;border:1px solid rgba(214,232,244,.4);background:rgba(6,16,25,.55);color:inherit;font:inherit}input::placeholder{color:#a9bac7}
 .b{border:0;background:none;color:#ffd6b8;text-decoration:underline;cursor:pointer;font:inherit}.two{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}small{display:block;margin-top:6px;color:#c3d2dd;font-size:14px}
-.go{display:block;width:100%;min-height:52px;border:0;border-radius:99px;background:#f6fafc;color:#10202e;font:600 17px/52px inherit;font-family:inherit;text-align:center;text-decoration:none;cursor:pointer;margin-top:8px}.go:disabled{opacity:.6;cursor:default}
+.go{display:block;width:100%;min-height:52px;border:0;border-radius:99px;background:#f6fafc;color:#10202e;font-family:inherit;font-size:17px;font-weight:600;line-height:52px;text-align:center;text-decoration:none;cursor:pointer;margin-top:8px}.go:disabled{opacity:.6;cursor:default}
 :focus-visible{outline:2px solid #ffd6b8;outline-offset:2px}#err:not(:empty){margin-top:16px;padding:12px 16px;border-radius:14px;background:rgba(120,30,20,.6);overflow-wrap:anywhere}
 </style></head><body>
 <svg viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true"><path fill="#37546b" d="M0 120 160 60 300 130 460 40 640 120 820 50 1000 110 1200 40V300H0z"/><path fill="#122532" d="M0 210 140 140 260 200 420 110 560 200 760 130 900 210 1060 150 1200 200V300H0z"/></svg>
