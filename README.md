@@ -5,9 +5,12 @@ GitHub Actions pobiera dane kilka razy dziennie, szyfruje je Twoim hasłem i pub
 
 ## Co widać
 
-- **Dzień**: góry to Twoje ostatnie 12 tygodni, a im wyższy szczyt, tym więcej treningu. Przesuń szklaną soczewkę, żeby zobaczyć sen, HRV i trening z danego dnia.
-- **Trendy**: godziny treningu tydzień po tygodniu oraz HRV, sen i tętno spoczynkowe.
-- **Siła**: szacowany maks w głównych ćwiczeniach i liczba serii na partię.
+- **Dziś**: gotowość, tydzień treningów, ostatnia trasa, kroki i obciążenie. Strzałkami przejdziesz do poprzednich dni.
+- **Zdrowie**: sen, HRV, stres, Body Battery, tętno spoczynkowe i VO₂ max z ostatnich 28 dni.
+- **Treningi**: lista, godziny tydzień po tygodniu, podział czasu oraz ciężary i serie z Hevy.
+- **Źródła**: czy każda aplikacja działa i kiedy ostatnio pobrano z niej dane.
+
+Gotowość liczy ta strona, a nie Garmin: porównuje HRV, tętno spoczynkowe i sen z Twoimi 60 poprzednimi dniami. 50 to typowy dzień.
 
 Ten sam trening z kilku aplikacji pojawia się raz: serie z Hevy, tętno z Garmina.
 
@@ -76,4 +79,6 @@ python -m http.server -d site
 - [garmin/connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) (Apache 2.0): oficjalny klient Garmina
 - [archisvaze/liquid-glass](https://github.com/archisvaze/liquid-glass) (MIT): mapa załamania światła
 - [ewright3/hevy-py](https://github.com/ewright3/hevy-py): opis API Hevy
-- [Mona Sans](https://github.com/github/mona-sans) (OFL)
+- [Manrope](https://github.com/sharanda/manrope) (OFL): krój pisma
+- [Lucide](https://lucide.dev) (ISC): ikony
+- [Zdjęcie gór](https://unsplash.com/photos/Dxod5pdRtsk): Peter Thomas, Unsplash

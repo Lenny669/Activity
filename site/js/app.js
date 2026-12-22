@@ -9,6 +9,7 @@ let data, sel, view = 'today';
 const short = (iso) => fmt(iso, { day: 'numeric', month: 'short' });
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const clean = (a) => a.filter((x) => x != null);
+const says = (a) => a.filter(Boolean);
 const last = (key, n) => data.days.slice(-n).map((d) => d[key] ?? null);
 const latest = (key, i = data.days.length - 1) => { while (i >= 0 && data.days[i][key] == null) i--; return data.days[i]; };
 const sessions = (n) => plural(n, 'trening', 'treningi', 'treningów');
@@ -26,21 +27,21 @@ const empty = (t) => el('p', { class: 'empty' }, t);
 function head(eyebrow, strong, dim, meta, ...actions) {
   $('eyebrow').textContent = eyebrow;
   $('title').replaceChildren(...strong.flatMap((s, i) => [i ? el('br') : '', s, dim[i] ? el('span', {}, ` ${dim[i]}`) : '']));
-  $('meta').replaceChildren(...clean(meta).map((m) => el('span', {}, m)));
+  $('meta').replaceChildren(...says(meta).map((m) => el('span', {}, m)));
   $('actions').replaceChildren(...clean(actions));
 }
 
 // ---------- dziś ----------
 function today() {
-  const D = data.days, d = D[sel], end = sel === D.length - 1, score = readiness(D, sel);
+  const D = data.days, d = D[sel], end = sel === D.length - 1, score = readiness(D, sel), known = norm(D, sel, 'sleep') || norm(D, sel, 'hrv');
   const btn = (name, label, step, off) => { const b = el('button', { class: 'pill round', 'aria-label': label, disabled: off }, icon(name)); b.onclick = () => { sel += step; render(); $('actions').querySelector(`[aria-label="${label}"]:enabled`)?.focus({ preventScroll: true }); }; return b; };
   const back = el('button', { class: 'pill white', disabled: end }, end ? 'Dziś' : 'Wróć do dziś');
   back.onclick = () => { sel = D.length - 1; render(); };
   const ago = (() => { for (let i = sel; i >= 0; i--) if (D[i].acts.length) return sel - i; })();
   const band = d.hrv_low ? [d.hrv_low, d.hrv_high] : (() => { const n = norm(D, sel, 'hrv'); return n && [n.lo, n.hi]; })();
   head(cap(fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' })),
-    score == null ? ['Za mało danych,'] : ['Regeneracja', `Gotowość ${score}.`],
-    [score == null ? 'żeby ocenić ten dzień.' : `${level(score, 40, 60)}.`],
+    score == null ? [known ? 'Brak pomiarów' : 'Za mało danych,'] : ['Regeneracja', `Gotowość ${score}.`],
+    [score == null ? (known ? 'z tej nocy.' : 'żeby ocenić ten dzień.') : `${level(score, 40, 60)}.`],
     [d.hrv && `HRV ${num(d.hrv)} ms${band ? `, ${level(d.hrv, ...band)}` : ''}`, d.sleep && `${hm(d.sleep)} snu`,
       ago === 0 ? `${d.acts.length} ${sessions(d.acts.length)} tego dnia` : ago && `ostatni trening ${ago === 1 ? 'dzień' : `${ago} dni`} wcześniej`],
     btn('chevron-left', 'Poprzedni dzień', -1, sel <= 60), btn('chevron-right', 'Następny dzień', 1, end), back);
@@ -61,12 +62,12 @@ function today() {
 
   return [
     tile('Gotowość', score == null ? null : level(score, 40, 60), 'tall',
-      score == null ? empty('Potrzeba przynajmniej 14 dni z pomiarami z zegarka.') : ring(score / 100, String(score), 'na 100', `Gotowość ${score} na 100`),
+      score == null ? empty(known ? 'Gotowość pojawi się, gdy zegarek zsynchronizuje sen i HRV z tej nocy.' : 'Potrzeba przynajmniej 14 dni z pomiarami z zegarka.') : ring(score / 100, String(score), 'na 100', `Gotowość ${score} na 100`),
       score != null && note('Wyliczona z HRV, tętna i snu na tle Twoich 60 dni. 50 to typowy dzień.'), vitals.length > 0 && el('ul', { class: 'vitals' }, vitals), vitals.length > 0 && note('Strzałka pokazuje różnicę od Twojej mediany.')),
-    tile('Ten tydzień', `${wa.length} ${sessions(wa.length)}`, '', big(num(sum / 60, 1), 'godz.'), note(clean([km('run'), km('ride')]).join(', ') || 'Od poniedziałku do niedzieli'),
+    tile('Ten tydzień', `${wa.length} ${sessions(wa.length)}`, '', big(num(sum / 60, 1), 'godz.'), note(says([km('run'), km('ride')]).join(', ') || 'Od poniedziałku do niedzieli'),
       bars(wk.map((x, i) => ({ v: wl[i], now: x === d, label: 'PWŚCPSN'[i], text: x ? `${cap(fmt(x.date, { weekday: 'long' }))}: ${x.load ? hm(x.load) : 'bez treningu'}` : 'Jeszcze przed Tobą' })))),
     run ? tile(run.route || run.km ? 'Ostatnia trasa' : 'Ostatni trening', short(run.date), 'latest', (run.route && route(run.route)) || el('div', { class: 'noroute' }, icon(GLYPH[run.kind])),
-      el('p', { class: 'pair' }, el('b', {}, run.km ? `${num(run.km, 1)} km` : hm(run.min)), el('span', {}, clean([run.km && run.kind === 'run' && pace(run), run.hr && `tętno ${run.hr}`]).join(', '))), from(run.name))
+      el('p', { class: 'pair' }, el('b', {}, run.km ? `${num(run.km, 1)} km` : hm(run.min)), el('span', {}, says([run.km && run.kind === 'run' && pace(run), run.hr && `tętno ${run.hr}`]).join(', '))), from(run.name))
       : tile('Ostatni trening', null, '', empty('Tu pojawi się Twój pierwszy trening.')),
     tile('Kroki', sn.length ? `śr. ${num(mean(sn))}` : null, 'low', steps == null ? empty('Brak danych z tego dnia.') : big(num(steps)), steps != null && el('p', { class: 'pair' }, el('b', {}, !sn.length ? 'Tego dnia' : steps >= mean(sn) ? 'Powyżej średniej' : `${num(mean(sn) - steps)} do średniej`)), note('Średnia z 7 poprzednich dni')),
     tile('Obciążenie', '28 dni', '', lines([{ values: short7 }, { values: long, cls: 'peri' }], (i) => `${short(d28[i].date)}: ostatnio ${num(short7[i])} min dziennie, zwykle ${num(long[i])}`, { dot: false }),
@@ -85,8 +86,8 @@ function health() {
     el('p', { class: 'sync' }, el('i'), synced()));
   const metric = (label, key, unit, sub, opts = {}, cls) => {
     const l = latest(key), v = last(key, 28);
-    return tile(label, l && opts.chip?.(l), cls, l ? big(num(l[key]), unit) : empty('Brak danych.'), l && note(sub(l)), lines([{ values: v, cls: opts.cls }, ...(opts.extra ? [{ values: last(opts.extra, 28), cls: 'faint' }] : [])],
-      (i) => `${at(i)}: ${num(v[i])}${unit ? ` ${unit}` : ''}`, opts));
+    return tile(label, l && opts.chip?.(l), cls, l ? big(num(l[key]), unit) : empty('Brak danych.'), l && note(sub(l)), l && lines([{ values: v, cls: opts.cls }, ...(opts.extra ? [{ values: last(opts.extra, 28), cls: 'faint' }] : [])],
+      (i) => (v[i] == null ? `${at(i)}: brak pomiaru` : `${at(i)}: ${num(v[i])}${unit ? ` ${unit}` : ''}`), opts));
   };
   const h = latest('hrv'), st = clean(last('stress', 28)), rn = norm(data.days, data.days.length, 'rhr'), stage = [['deep', 'głęboki'], ['rem', 'REM'], ['light', 'lekki']].filter(([k]) => d[k] != null);
   return [
@@ -120,7 +121,7 @@ function workouts() {
   return [
     tile('Ostatnie', '12 najnowszych', 'list', all.length ? el('ul', {}, all.slice(-12).reverse().map((a) => el('li', {}, el('span', { class: 'glyph' }, icon(GLYPH[a.kind])),
       el('div', {}, el('b', {}, a.name), el('small', {}, `${short(a.date)}, ${a.sources.map((s) => NAME[s]).join(' + ')}`)),
-      el('div', {}, el('b', {}, a.km ? `${num(a.km, 1)} km` : hm(a.min)), el('small', {}, clean([a.km && hm(a.min), a.sets && `${a.sets} ${plural(a.sets, 'seria', 'serie', 'serii')}`, a.hr && `tętno ${a.hr}`]).join(', ')))))) : empty('Tu pojawią się Twoje treningi.')),
+      el('div', {}, el('b', {}, a.km ? `${num(a.km, 1)} km` : hm(a.min)), el('small', {}, says([a.km && hm(a.min), a.sets && `${a.sets} ${plural(a.sets, 'seria', 'serie', 'serii')}`, a.hr && `tętno ${a.hr}`]).join(', ')))))) : empty('Tu pojawią się Twoje treningi.')),
     tile('Godziny tygodniowo', '12 tygodni', 'wide', big(num(mean(ws.map(hours)), 1), 'godz. średnio'), stacked(ws, keys, (w) => `${short(w.from)} – ${short(w.to)}: ${hours(w) ? keys.filter((k) => w[k]).map((k) => `${KINDS[k].label.toLowerCase()} ${hm(w[k] * 60)}`).join(', ') : 'bez treningu'}`, (w, i) => (i % 2 ? fmt(w.to, { day: 'numeric', month: 'numeric' }) : '')),
       keys.length > 1 && el('div', { class: 'legend' }, keys.map((k) => el('span', {}, el('i', { style: `background:${KINDS[k].color}` }), KINDS[k].label)))),
     tile('Podział czasu', '28 dni', 'mix', mix.length ? el('div', {}, donut(mix), el('ul', {}, mix.map((p) => el('li', {}, el('i', { style: `background:${p.color}` }), KINDS[p.k].label, el('b', {}, `${Math.round((p.v / total) * 100)}%`))))) : empty('Brak treningów w tym okresie.')),
