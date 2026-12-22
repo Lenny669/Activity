@@ -1,1 +1,62 @@
 # Activity
+
+Prywatna strona z treningami i zdrowiem z Garmina, Stravy i Hevy, w stylu liquid glass.
+GitHub Actions pobiera dane kilka razy dziennie, szyfruje je Twoim hasłem i publikuje na GitHub Pages.
+
+## Co widać
+
+- **Dzień**: góry to Twoje ostatnie 12 tygodni, a im wyższy szczyt, tym więcej treningu. Przesuń szklaną soczewkę, żeby zobaczyć sen, HRV i trening z danego dnia.
+- **Trendy**: godziny treningu tydzień po tygodniu oraz HRV, sen i tętno spoczynkowe.
+- **Siła**: szacowany maks w głównych ćwiczeniach i liczba serii na partię.
+
+Ten sam trening z kilku aplikacji pojawia się raz: serie z Hevy, tętno z Garmina.
+
+## Uruchomienie
+
+1. **Settings → Pages → Source**: wybierz **GitHub Actions**.
+2. **Settings → Secrets and variables → Actions → New repository secret**. Dodaj hasło i klucze aplikacji, których używasz:
+
+| Sekret | Skąd |
+|---|---|
+| `DASHBOARD_PASSWORD` | Wymyśl hasło do strony, najlepiej 5 losowych słów (minimum 14 znaków) |
+| `GARMIN_PERSONAL_API_KEY` | [Ustawienia Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken) |
+| `HEVY_API_KEY` | [Ustawienia Hevy](https://hevy.com/settings?developer), wymaga Hevy Pro |
+| `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` | [Ustawienia API Stravy](https://www.strava.com/settings/api), wymaga płatnej subskrypcji |
+| `STRAVA_CODE` | Patrz niżej |
+
+3. **Actions → Odśwież stronę → Run workflow**.
+
+Bez hasła strona pokazuje dane przykładowe. Aplikacje bez kluczy są pomijane.
+
+### Kod Stravy (jednorazowo)
+
+W ustawieniach API Stravy wpisz `localhost` jako Authorization Callback Domain. Otwórz ten adres ze swoim Client ID:
+
+```
+https://www.strava.com/oauth/authorize?client_id=TWOJ_ID&response_type=code&redirect_uri=http://localhost&approval_prompt=force&scope=activity:read_all
+```
+
+Po zgodzie przeglądarka pokaże pustą stronę. Skopiuj z jej adresu wartość między `code=` a `&` do sekretu `STRAVA_CODE` i od razu uruchom workflow, bo kod szybko wygasa.
+
+## Prywatność
+
+- Strona i repozytorium są publiczne, ale dane są zaszyfrowane (AES-256-GCM, klucz z hasła przez PBKDF2, 600 tys. iteracji). Zaszyfrowany plik może pobrać każdy, więc siła hasła ma znaczenie.
+- Klucze są tylko w sekretach GitHuba. Token Stravy i kopia danych leżą zaszyfrowane na gałęzi `state`, która nie ma historii.
+- Kopia danych ze Stravy znika po 7 dniach bez odświeżenia, zgodnie z jej zasadami API.
+- Klucz Garmina wygasa najpóźniej po roku. Strona pokaże wtedy „Problem z danymi”.
+
+## Praca lokalna
+
+```
+pip install -r requirements.txt pytest
+python -m pytest
+python -m sync.demo
+python -m http.server -d site
+```
+
+## Wykorzystane projekty
+
+- [garmin/connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) (Apache 2.0): oficjalny klient Garmina
+- [archisvaze/liquid-glass](https://github.com/archisvaze/liquid-glass) (MIT): mapa załamania światła
+- [ewright3/hevy-py](https://github.com/ewright3/hevy-py): opis API Hevy
+- [Mona Sans](https://github.com/github/mona-sans) (OFL)

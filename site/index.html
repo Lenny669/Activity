@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#17334f">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Activity</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="day">
+<canvas id="scene" aria-hidden="true"></canvas>
+<svg id="filters" width="0" height="0" aria-hidden="true" color-interpolation-filters="sRGB"></svg>
+
+<form id="lock" class="glass" hidden>
+  <h1>Twoje dane są zaszyfrowane</h1>
+  <label for="password">Hasło do strony</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <label class="check"><input id="remember" type="checkbox" checked> Zapamiętaj na tym urządzeniu</label>
+  <button class="primary">Otwórz</button>
+  <p id="lock-error" role="alert"></p>
+</form>
+
+<main id="app" hidden>
+  <header>
+    <p id="date"></p>
+    <button id="status" class="glass pill" aria-haspopup="dialog"></button>
+  </header>
+
+  <section id="day" aria-label="Dzień">
+    <h1 id="sentence" aria-live="polite"></h1>
+    <div id="lens" class="glass" data-blur="0" data-bezel="30" data-depth="40" role="slider" tabindex="0" aria-label="Wybrany dzień"></div>
+    <div id="detail" class="glass sheet"></div>
+  </section>
+
+  <section id="trends" aria-label="Trendy" hidden></section>
+  <section id="strength" aria-label="Siła" hidden></section>
+</main>
+
+<nav id="tabs" class="glass" aria-label="Widok" hidden>
+  <button data-go="day" aria-current="page">Dzień</button>
+  <button data-go="trends">Trendy</button>
+  <button data-go="strength">Siła</button>
+</nav>
+
+<dialog id="sources" aria-labelledby="sources-title"></dialog>
+<div id="tip" role="status" hidden></div>
+<noscript>Ta strona potrzebuje JavaScriptu, żeby odszyfrować dane.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

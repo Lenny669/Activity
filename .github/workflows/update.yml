@@ -1,0 +1,81 @@
+name: Odśwież stronę
+
+on:
+  schedule:
+    # Minuty poza pełną godziną, bo wtedy GitHub opóźnia zadania najmniej. Czas UTC.
+    - cron: "17 4,7,10,13,16,19,21 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # zaszyfrowany stan na gałęzi "state"
+  actions: write # podtrzymanie harmonogramu
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      DASHBOARD_TZ: ${{ vars.DASHBOARD_TZ }}
+      HAS_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -q -r requirements.txt pytest
+      - run: python -m pytest -q
+
+      - name: Wczytaj zaszyfrowany stan
+        if: env.HAS_PASSWORD == 'true'
+        run: |
+          mkdir -p state
+          if git fetch -q --depth 1 origin state; then
+            git show FETCH_HEAD:state.enc.json > state/state.enc.json
+          fi
+
+      - name: Pobierz i zaszyfruj dane
+        if: env.HAS_PASSWORD == 'true'
+        env:
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+          GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
+          HEVY_API_KEY: ${{ secrets.HEVY_API_KEY }}
+          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+          STRAVA_CODE: ${{ secrets.STRAVA_CODE }}
+        run: python -m sync.main
+
+      - name: Zapisz zaszyfrowany stan (jeden commit, bez historii)
+        if: env.HAS_PASSWORD == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd state
+          git init -q -b state
+          git add state.enc.json
+          git -c user.name=activity-bot -c user.email=activity-bot@users.noreply.github.com commit -qm "Zaszyfrowany stan"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" state
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+      - name: Podtrzymaj harmonogram (GitHub wyłącza go po 60 dniach ciszy)
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/update.yml/enable"
