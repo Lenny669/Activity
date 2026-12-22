@@ -19,6 +19,32 @@ PLANS = [
 ]
 
 
+def polyline(points):
+    out, last = "", (0, 0)
+    for p in points:
+        cur = tuple(round(v * 1e5) for v in p)
+        for d in (cur[0] - last[0], cur[1] - last[1]):
+            d = ~(d << 1) if d < 0 else d << 1
+            while d >= 32:
+                out += chr((32 | (d & 31)) + 63)
+                d >>= 5
+            out += chr(d + 63)
+        last = cur
+    return out
+
+
+def loop(rnd, km):
+    """Wymyślona pętla o podanej długości, na środku Bałtyku."""
+    a, b = rnd.uniform(0, 6), rnd.uniform(0, 6)
+    r = km / 6.6 / 111
+    pts = []
+    for i in range(61):
+        t = i / 60 * 2 * math.pi
+        q = r * (1 + .28 * math.sin(2 * t + a) + .14 * math.sin(3 * t + b) + .04 * math.sin(9 * t))
+        pts.append((55.5 + q * math.sin(t) * .8, 18.5 + q * math.cos(t) * 1.75))
+    return polyline(pts)
+
+
 def build(end=date(2026, 12, 22)):
     rnd = random.Random(7)
     days, acts, n, fatigue = [], [], 0, 0.0
@@ -36,7 +62,7 @@ def build(end=date(2026, 12, 22)):
             start = datetime(d.year, d.month, d.day, hour, rnd.randrange(60), tzinfo=timezone.utc)
             acts.append(activity(src, n, start, minutes, sport, name, **kw))
             if src == "garmin":
-                acts.append(activity("strava", n, start, minutes, sport, name, **kw))
+                acts.append(activity("strava", n, start, minutes, sport, name, route=loop(rnd, kw["km"]), **kw))
 
         wd, off = d.weekday(), rnd.random() < 0.14 or 200 < i < 208
         if not off and wd in (1, 3, 6):

@@ -1,94 +1,135 @@
-import { KINDS, fmt, hm, mean, num } from './model.js';
+import { KINDS, decodeRoute } from './model.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+const SVG = new Set(['svg', 'path', 'rect', 'circle', 'line', 'use']);
 export function el(tag, attrs = {}, ...kids) {
-  const svg = ['svg', 'path', 'rect', 'circle', 'line', 'text', 'g'].includes(tag);
-  const e = svg ? document.createElementNS(NS, tag) : document.createElement(tag);
+  const e = SVG.has(tag) ? document.createElementNS(NS, tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) e.setAttribute(k, v);
   e.append(...kids.flat().filter((k) => k != null && k !== false));
   return e;
 }
+export const icon = (name) => el('svg', { class: 'icon', 'aria-hidden': 'true' }, el('use', { href: `#i-${name}` }));
 
 const tip = document.getElementById('tip');
+function showTip(text, x, y) {
+  tip.textContent = text; tip.hidden = false;
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x - tip.offsetWidth / 2))}px`;
+  tip.style.top = `${Math.max(8, y - tip.offsetHeight - 10)}px`;
+}
+const hideTip = () => { tip.hidden = true; };
 export function hint(target, text) {
-  const show = (e) => {
-    tip.textContent = text; tip.hidden = false;
-    const r = target.getBoundingClientRect(), x = e.clientX || r.x + r.width / 2, y = e.clientY || r.y;
-    tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x - tip.offsetWidth / 2))}px`;
-    tip.style.top = `${Math.max(8, y - tip.offsetHeight - 14)}px`;
+  const show = () => { const r = target.getBoundingClientRect(); showTip(text, r.x + r.width / 2, r.y); };
+  target.tabIndex = 0;
+  for (const ev of ['pointerenter', 'focus']) target.addEventListener(ev, show);
+  for (const ev of ['pointerleave', 'blur']) target.addEventListener(ev, hideTip);
+  return target;
+}
+// Podpowiedź i pionowa linia przy najbliższym punkcie, z myszy, palca i klawiatury.
+function explore(plot, xs, text) {
+  const cross = el('i', { class: 'cross', hidden: '' });
+  plot.append(cross);
+  let at = xs.length - 1;
+  const show = () => {
+    const r = plot.getBoundingClientRect();
+    cross.hidden = false; cross.style.left = `${xs[at]}%`;
+    showTip(text(at), r.x + (r.width * xs[at]) / 100, r.y);
   };
-  target.addEventListener('pointerenter', show);
-  target.addEventListener('pointermove', show);
-  target.addEventListener('focus', show);
-  for (const ev of ['pointerleave', 'blur']) target.addEventListener(ev, () => { tip.hidden = true; });
-}
-
-export const table = (head, rows) => el('details', { class: 'data' }, el('summary', {}, 'Pokaż liczby'),
-  el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, head.map((h) => el('th', { scope: 'col' }, h)))),
-    el('tbody', {}, rows.map((r) => el('tr', {}, r.map((c, i) => el(i ? 'td' : 'th', i ? {} : { scope: 'row' }, c))))))));
-
-export const legend = (keys) => el('ul', { class: 'legend' }, keys.map((k) => el('li', {}, el('i', { style: `background:${KINDS[k].color}` }), KINDS[k].label)));
-
-export function weekBars(ws, width) {
-  const H = 240, L = 34, B = 26, keys = Object.keys(KINDS).filter((k) => ws.some((w) => w[k] > 0));
-  const total = (w) => keys.reduce((s, k) => s + w[k], 0);
-  const top = Math.max(2, Math.ceil(Math.max(...ws.map(total)) / 2) * 2), y = (v) => H - B - (v / top) * (H - B - 12);
-  const step = (width - L) / ws.length, bw = Math.min(26, step * 0.56);
-  const svg = el('svg', { viewBox: `0 0 ${width} ${H}`, width, height: H, role: 'group', 'aria-label': 'Godziny treningu w kolejnych tygodniach' });
-  for (const v of [0, top / 2, top]) svg.append(el('line', { x1: L, x2: width, y1: y(v), y2: y(v), class: 'grid' }), el('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, v ? `${num(v)} h` : '0'));
-  ws.forEach((w, i) => {
-    const x = L + step * (i + 0.5) - bw / 2, g = el('g', { tabindex: 0, class: 'hit' });
-    g.append(el('rect', { x: L + step * i, y: 0, width: step, height: H - B, fill: 'transparent' }));
-    let acc = 0;
-    const live = keys.filter((k) => w[k] > 0);
-    live.forEach((k, j) => {
-      const y1 = y(acc + w[k]), h = y(acc) - y1 - (j ? 2 : 0), r = j === live.length - 1 ? Math.min(4, h / 2) : 0;
-      if (h > 0) g.append(el('path', { fill: KINDS[k].color, d: `M${x} ${y1 + h}V${y1 + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${y1 + h}z` }));
-      acc += w[k];
-    });
-    const text = `${fmt(w.from, { day: 'numeric', month: 'short' })} – ${fmt(w.to, { day: 'numeric', month: 'short' })}: ${hm(total(w) * 60)}${live.length ? ` (${live.map((k) => `${KINDS[k].label.toLowerCase()} ${hm(w[k] * 60)}`).join(', ')})` : ''}`;
-    g.setAttribute('aria-label', text); g.setAttribute('role', 'img'); hint(g, text);
-    svg.append(g);
-    if ((ws.length - 1 - i) % (width < 480 ? 4 : 2) === 0) svg.append(el('text', { x: x + bw / 2, y: H - 6, 'text-anchor': 'middle' }, fmt(w.to, { day: 'numeric', month: 'numeric' })));
-  });
-  return { svg, keys };
-}
-
-// Dni jako kropki, średnia z 7 dni jako linia.
-export function trend(days, key, width, show, band) {
-  const H = 104, R = 6, pts = days.map((d, i) => ({ d, i, v: d[key] })).filter((p) => p.v != null);
-  if (pts.length < 2) return el('p', { class: 'empty' }, 'Brak danych z tego okresu.');
-  const avg = days.map((_, i) => { const v = days.slice(Math.max(0, i - 6), i + 1).map((d) => d[key]).filter((x) => x != null); return v.length > 2 ? mean(v) : null; });
-  const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
-  const x = (i) => R + (i / (days.length - 1)) * (width - 2 * R), y = (v) => H - 8 - ((v - lo) / (hi - lo || 1)) * (H - 16);
-  const svg = el('svg', { viewBox: `0 0 ${width} ${H}`, width, height: H, role: 'img', 'aria-label': `Od ${show(lo)} do ${show(hi)} w ostatnich 12 tygodniach` });
-  if (band) svg.append(el('rect', { x: 0, width, y: y(Math.min(hi, band[1])), height: Math.max(2, y(Math.max(lo, band[0])) - y(Math.min(hi, band[1]))), rx: 6, class: 'band' }));
-  for (const p of pts) svg.append(el('circle', { cx: x(p.i), cy: y(p.v), r: 1.8, class: 'dot' }));
-  let d = '', pen = false;
-  avg.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; });
-  svg.append(el('path', { d, class: 'line' }));
-  const cur = el('g', { visibility: 'hidden' }, el('line', { y1: 0, y2: H, class: 'cross' }), el('circle', { r: 4.5, class: 'mark' }));
-  svg.append(cur);
   const move = (e) => {
-    const b = svg.getBoundingClientRect(), i = ((e.clientX - b.x) / b.width) * (days.length - 1);
-    const p = pts.reduce((a, c) => (Math.abs(c.i - i) < Math.abs(a.i - i) ? c : a));
-    cur.setAttribute('visibility', 'visible');
-    cur.firstChild.setAttribute('x1', x(p.i)); cur.firstChild.setAttribute('x2', x(p.i));
-    cur.lastChild.setAttribute('cx', x(p.i)); cur.lastChild.setAttribute('cy', y(p.v));
-    tip.textContent = `${fmt(p.d.date, { day: 'numeric', month: 'long' })}: ${show(p.v)}`;
-    tip.hidden = false;
-    tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, b.x + x(p.i) - tip.offsetWidth / 2))}px`;
-    tip.style.top = `${b.y - tip.offsetHeight - 6}px`;
+    const r = plot.getBoundingClientRect(), x = ((e.clientX - r.x) / r.width) * 100;
+    at = xs.reduce((b, v, i) => (Math.abs(v - x) < Math.abs(xs[b] - x) ? i : b), 0);
+    show();
   };
-  svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move);
-  svg.addEventListener('pointerleave', () => { tip.hidden = true; cur.setAttribute('visibility', 'hidden'); });
-  return svg;
+  const hide = () => { cross.hidden = true; hideTip(); };
+  plot.tabIndex = 0;
+  plot.addEventListener('pointermove', move); plot.addEventListener('pointerdown', move);
+  plot.addEventListener('pointerleave', hide); plot.addEventListener('blur', hide);
+  plot.addEventListener('focus', () => plot.matches(':focus-visible') && show());
+  plot.addEventListener('keydown', (e) => {
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (d) { e.preventDefault(); at = Math.max(0, Math.min(xs.length - 1, at + d)); show(); }
+  });
+  return plot;
 }
 
-export function spark(pts, from, to, width = 150) {
-  const H = 38, vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs);
-  const x = (i) => 5 + ((i - from) / (to - from || 1)) * (width - 10), y = (v) => H - 6 - ((v - lo) / (hi - lo || 1)) * (H - 12);
-  return el('svg', { viewBox: `0 0 ${width} ${H}`, width, height: H, 'aria-hidden': 'true' },
-    el('path', { class: 'line', d: pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(p.v).toFixed(1)}`).join('') }),
-    el('circle', { cx: x(pts.at(-1).i), cy: y(vs.at(-1)), r: 4, class: 'mark' }));
+export function ring(part, big, small, label) {
+  const r = 44, c = 2 * Math.PI * r, p = Math.max(0.005, Math.min(1, part));
+  return el('div', { class: 'ring', role: 'img', 'aria-label': label },
+    el('svg', { viewBox: '0 0 100 100' }, el('circle', { cx: 50, cy: 50, r, class: 'rail' }),
+      el('circle', { cx: 50, cy: 50, r, class: 'arc', 'stroke-dasharray': `${p * c} ${c}`, style: `--c:${p * c}` })),
+    el('div', {}, el('b', {}, big), small && el('small', {}, small)));
+}
+
+export function bars(items) {
+  const top = Math.max(...items.map((i) => i.v ?? 0), 0.01);
+  return el('div', { class: 'bars' }, items.map((i) => hint(el('div', { 'aria-label': i.text, role: 'img', class: i.now && 'now' },
+    el('span', {}, el('i', { class: i.v ? '' : 'none', style: i.v ? `height:${Math.max(4, (i.v / top) * 100)}%` : null })), el('small', {}, i.label)), i.text)));
+}
+
+export function stacked(ws, keys, text, label) {
+  const top = Math.max(...ws.map((w) => keys.reduce((s, k) => s + w[k], 0)), 0.01);
+  return el('div', { class: 'bars slim' }, ws.map((w, n) => hint(el('div', { role: 'img', 'aria-label': text(w) },
+    el('span', {}, keys.some((k) => w[k] > 0) ? keys.toReversed().map((k) => w[k] > 0 && el('i', { style: `height:${(w[k] / top) * 100}%;background:${KINDS[k].color}` })) : el('i', { class: 'none' })),
+    el('small', {}, label(w, n))), text(w))));
+}
+
+const curve = (pts) => pts.map(([x, y], i) => {
+  if (!i) return `M${x} ${y}`;
+  const [px, py] = pts[i - 1], m = (px + x) / 2;
+  return `C${m} ${py} ${m} ${y} ${x} ${y}`;
+}).join('');
+
+// lines: [{ values, cls }]; brak pomiaru przerywa linię
+export function lines(series, text, { band, fill = true, dot = true } = {}) {
+  const n = series[0].values.length, all = series.flatMap((s) => s.values).filter((v) => v != null);
+  if (all.length < 2) return el('p', { class: 'empty' }, 'Brak danych z tego okresu.');
+  let lo = Math.min(...all), hi = Math.max(...all);
+  const pad = (hi - lo || 1) * 0.12; lo -= pad; hi += pad;
+  const x = (i) => (i / (n - 1)) * 100, y = (v) => 100 - ((v - lo) / (hi - lo)) * 100;
+  const svg = el('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  if (band) {
+    const a = y(Math.min(hi, band[1])), b = y(Math.max(lo, band[0]));
+    if (b > a) svg.append(el('rect', { x: 0, width: 100, y: a, height: b - a, class: 'band' }));
+  }
+  series.forEach(({ values, cls = '' }, k) => {
+    const runs = [[]];
+    values.forEach((v, i) => (v == null ? runs.at(-1).length && runs.push([]) : runs.at(-1).push([x(i), y(v)])));
+    for (const r of runs.filter((q) => q.length > 1)) {
+      if (fill && !k) svg.append(el('path', { d: `${curve(r)}L${r.at(-1)[0]} 100L${r[0][0]} 100Z`, class: `area ${cls}` }));
+      svg.append(el('path', { d: curve(r), class: `line ${cls}` }));
+    }
+  });
+  const plot = el('div', { class: 'plot', role: 'img', 'aria-label': text(n - 1) }, svg);
+  const v = series[0].values.at(-1);
+  if (dot && v != null) plot.append(el('b', { class: `end ${series[0].cls ?? ''}`, style: `top:${y(v)}%` }));
+  const ok = series[0].values.map((q, i) => (q == null ? -1 : i)).filter((i) => i >= 0);
+  return explore(plot, ok.map(x), (i) => text(ok[i]));
+}
+
+export function bubbles(items, text) { // items: [{ v, cls }]
+  const pts = items.map((p, i) => ({ ...p, i })).filter((p) => p.v != null);
+  if (pts.length < 2) return el('p', { class: 'empty' }, 'Brak danych z tego okresu.');
+  const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v)), x = (i) => 3 + (i / (items.length - 1)) * 94;
+  const plot = el('div', { class: 'plot bubbles', role: 'img', 'aria-label': text(pts.at(-1).i) }, pts.map((p) => el('b', { class: p.cls, style: `left:${x(p.i)}%;top:${92 - ((p.v - lo) / (hi - lo || 1)) * 84}%` })));
+  return explore(plot, pts.map((p) => x(p.i)), (k) => text(pts[k].i));
+}
+
+export function donut(parts) { // parts: [{ v, color }]
+  const total = parts.reduce((s, p) => s + p.v, 0), r = 40, c = 2 * Math.PI * r;
+  let at = 0;
+  return el('svg', { viewBox: '0 0 100 100', class: 'donut', 'aria-hidden': 'true' }, parts.map((p) => {
+    const len = (p.v / total) * c, gap = parts.length > 1 ? 1.6 : 0;
+    const e = el('circle', { cx: 50, cy: 50, r, stroke: p.color, 'stroke-dasharray': `${Math.max(0.5, len - gap)} ${c}`, 'stroke-dashoffset': -at });
+    at += len;
+    return e;
+  }));
+}
+
+export function route(code) {
+  const pts = decodeRoute(code);
+  if (pts.length < 2) return null;
+  const k = Math.cos((pts[0][0] * Math.PI) / 180), xs = pts.map((p) => p[1] * k), ys = pts.map((p) => -p[0]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, s = Math.max(w / 164, h / 84) || 1;
+  const q = xs.map((x, i) => [(100 + (x - x0 - w / 2) / s).toFixed(1), (50 + (ys[i] - y0 - h / 2) / s).toFixed(1)]);
+  return el('svg', { viewBox: '0 0 200 100', class: 'route', role: 'img', 'aria-label': 'Kształt trasy' },
+    el('path', { d: `M${q.map((p) => p.join(' ')).join('L')}` }), el('circle', { cx: q[0][0], cy: q[0][1], r: 3 }));
 }

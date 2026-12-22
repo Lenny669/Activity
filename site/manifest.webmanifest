@@ -1,1 +1,1 @@
-{"name":"Activity","short_name":"Activity","lang":"pl","start_url":"./","display":"standalone","background_color":"#10202e","theme_color":"#17334f","icons":[{"src":"icon.svg","type":"image/svg+xml","sizes":"any"},{"src":"icon.png","type":"image/png","sizes":"512x512"}]}
+{"name":"Activity","short_name":"Activity","lang":"pl","start_url":"./","display":"standalone","background_color":"#14202b","theme_color":"#2f5a80","icons":[{"src":"icon.svg","type":"image/svg+xml","sizes":"any"},{"src":"icon.png","type":"image/png","sizes":"512x512"}]}

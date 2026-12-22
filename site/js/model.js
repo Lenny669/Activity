@@ -1,8 +1,8 @@
 export const KINDS = {
-  run: { label: 'Bieg', color: '#e76624' },
-  ride: { label: 'Rower', color: '#338ced' },
-  strength: { label: 'Siłownia', color: '#00a888' },
-  other: { label: 'Inne', color: '#b4bec7' },
+  run: { label: 'Bieg', color: '#ffffff' },
+  ride: { label: 'Rower', color: '#28a9dd' },
+  strength: { label: 'Siłownia', color: '#8d8bff' },
+  other: { label: 'Inne', color: '#ee7557' },
 };
 export const MUSCLES = {
   chest: 'Klatka', shoulders: 'Barki', triceps: 'Triceps', biceps: 'Biceps', lats: 'Najszerszy grzbietu', upper_back: 'Górne plecy',
@@ -40,34 +40,43 @@ export function norm(days, i, key) {
   return { min: v[0], max: v.at(-1), lo: quant(v, 0.2), hi: quant(v, 0.8), mid: quant(v, 0.5) };
 }
 
-const acc = { run: 'biegu', ride: 'na rowerze' };
-function training(acts) {
-  const parts = [];
-  for (const k of ['run', 'ride']) {
-    const km = acts.filter((a) => a.kind === k).reduce((s, a) => s + (a.km ?? 0), 0);
-    if (km) parts.push(`${num(km, 1)}\u00a0km ${acc[k]}`);
+// Gotowość: jak HRV, tętno spoczynkowe i sen wypadają na tle Twoich 60 poprzednich dni. 50 to typowy dzień.
+export function readiness(days, i) {
+  let sum = 0, weight = 0;
+  for (const [key, w, sign] of [['hrv', 0.4, 1], ['rhr', 0.3, -1], ['sleep', 0.3, 1]]) {
+    const v = days[i][key], past = days.slice(Math.max(0, i - 60), i).map((d) => d[key]).filter((x) => x != null);
+    if (v == null || past.length < 14) continue;
+    const m = mean(past), sd = Math.sqrt(mean(past.map((x) => (x - m) ** 2))) || 1;
+    sum += w * sign * Math.max(-2.5, Math.min(2.5, (v - m) / sd));
+    weight += w;
   }
-  const rest = acts.filter((a) => a.kind === 'strength' || a.kind === 'other' || !a.km);
-  for (const a of rest) parts.push(a.sets ? `${a.sets} ${plural(a.sets, 'seria', 'serie', 'serii')} na siłowni` : `${hm(a.min)}: ${a.name}`);
-  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} i ${parts.at(-1)}` : parts[0];
+  return weight >= 0.6 ? Math.round(Math.max(1, Math.min(99, 50 + (sum / weight) * 20))) : null;
 }
 
-export function sentence(days, i) {
-  const d = days[i], out = [];
-  if (d.sleep) {
-    const n = norm(days, i, 'sleep');
-    const word = !n ? 'Sen' : d.sleep < n.lo ? 'Krótka noc' : d.sleep > n.hi ? 'Długa noc' : 'Zwykła noc';
-    out.push(`${word}: ${hm(d.sleep)}.`);
-  }
-  if (d.hrv) {
-    const n = d.hrv_low ? { lo: d.hrv_low, hi: d.hrv_high } : norm(days, i, 'hrv');
-    if (n) out.push(d.hrv < n.lo ? 'HRV poniżej normy.' : d.hrv > n.hi ? 'HRV powyżej normy.' : 'HRV w\u00a0normie.');
-  }
-  if (d.acts.length) {
-    const t = training(d.acts);
-    out.push(`${t[0].toUpperCase()}${t.slice(1)}.`);
-  } else out.push(i === days.length - 1 ? 'Dziś jeszcze bez treningu.' : 'Dzień bez treningu.');
-  return out.join(' ');
+export const level = (v, lo, hi) => (v < lo ? 'poniżej normy' : v > hi ? 'powyżej normy' : 'w normie');
+
+// Tydzień od poniedziałku, w którym jest wybrany dzień.
+export function week(days, i) {
+  const back = (asDate(days[i].date).getDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, k) => days[i - back + k] ?? null);
+}
+
+export const rolling = (days, key, n) => days.map((_, i) => {
+  const v = days.slice(Math.max(0, i - n + 1), i + 1).map((d) => d[key]).filter((x) => x != null);
+  return v.length ? mean(v) : null;
+});
+
+// Trasa zapisana w formacie "encoded polyline" ze Stravy, jako punkty [szerokość, długość].
+export function decodeRoute(s) {
+  const out = [];
+  let i = 0, lat = 0, lng = 0;
+  const next = () => {
+    let r = 0, shift = 0, b;
+    do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << shift; shift += 5; } while (b >= 32);
+    return r & 1 ? ~(r >> 1) : r >> 1;
+  };
+  while (i < s.length) { lat += next(); lng += next(); out.push([lat / 1e5, lng / 1e5]); }
+  return out;
 }
 
 export function weeks(days, n = 12) {

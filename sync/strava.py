@@ -29,6 +29,7 @@ def parse(a):
         a.get("sport_type") or a.get("type"), a.get("name"),
         km=(a.get("distance") or 0) / 1000 or None,
         elev=a.get("total_elevation_gain"), hr=a.get("average_heartrate"),
+        route=(a.get("map") or {}).get("summary_polyline") or None,
     )
 
 

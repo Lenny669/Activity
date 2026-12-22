@@ -1,221 +1,197 @@
 import { glaze } from './glass.js';
-import { el, hint, legend, spark, table, trend, weekBars } from './charts.js';
-import { KINDS, fmt, hm, lifts, mean, muscleSets, norm, num, plural, prepare, sentence, weeks } from './model.js';
-import * as scene from './scene.js';
+import { bars, bubbles, donut, el, hint, icon, lines, ring, route, stacked } from './charts.js';
+import { KINDS, fmt, hm, level, lifts, mean, muscleSets, norm, num, plural, prepare, readiness, rolling, week, weeks } from './model.js';
 import { forget, openRemembered, openWith } from './vault.js';
 
 const $ = (id) => document.getElementById(id);
-const lens = $('lens'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let data, sel, raf;
+let data, sel, view = 'today';
 
-// ---------- dzień ----------
-const SOURCE = { garmin: 'Garmin', strava: 'Strava', hevy: 'Hevy' };
+const short = (iso) => fmt(iso, { day: 'numeric', month: 'short' });
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const clean = (a) => a.filter((x) => x != null);
+const last = (key, n) => data.days.slice(-n).map((d) => d[key] ?? null);
+const latest = (key, i = data.days.length - 1) => { while (i >= 0 && data.days[i][key] == null) i--; return data.days[i]; };
+const sessions = (n) => plural(n, 'trening', 'treningi', 'treningów');
+const pace = (a) => { const s = Math.round((a.min / a.km) * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min/km`; };
+const GLYPH = { run: 'footprints', ride: 'bike', strength: 'dumbbell', other: 'activity' };
+const NAME = { garmin: 'Garmin', strava: 'Strava', hevy: 'Hevy' };
 
-function workout(a) {
-  const facts = [a.km && `${num(a.km, 1)} km`, hm(a.min),
-    a.kind === 'run' && a.km && a.min && `${Math.floor(a.min / a.km)}:${String(Math.floor((a.min / a.km % 1) * 60)).padStart(2, '0')} min/km`,
-    a.volume > 0 && `${num(a.volume / 1000, 1)} t`,
-    a.elev > 0 && `${num(a.elev)} m w górę`, a.hr && `tętno ${a.hr}`].filter(Boolean);
-  return el('article', {}, el('h3', {}, el('i', { style: `background:${KINDS[a.kind].color}`, title: KINDS[a.kind].label }), a.name),
-    el('p', { class: 'facts' }, facts.map((f) => el('span', {}, f))),
-    a.exercises?.length && el('ul', { class: 'sets' }, a.exercises.map((e) => {
-      const top = e.sets.reduce((b, s) => (s[0] > b[0] || (s[0] === b[0] && s[1] > b[1]) ? s : b));
-      return el('li', {}, el('span', {}, e.title), el('span', {}, `${e.sets.length} × ${top[0] ? `${num(top[0], top[0] % 1 ? 1 : 0)} kg` : `${top[1]} powt.`}`));
-    })),
-    el('p', { class: 'from' }, `Z ${a.sources.map((s) => ({ garmin: 'Garmina', strava: 'Stravy', hevy: 'Hevy' })[s]).join(' i ')}`));
+const tile = (label, chip, cls, ...body) => el('section', { class: `tile glass ${cls ?? ''}`, 'data-bezel': 12, 'data-depth': 24, 'data-blur': 14 },
+  el('header', {}, el('h2', {}, label), chip && el('span', { class: 'chip' }, chip)), ...body);
+const big = (v, unit) => el('p', { class: 'big' }, v, unit && el('small', {}, unit));
+const note = (t) => el('p', { class: 'note' }, t);
+const from = (t) => el('p', { class: 'from' }, el('i'), t);
+const empty = (t) => el('p', { class: 'empty' }, t);
+
+function head(eyebrow, strong, dim, meta, ...actions) {
+  $('eyebrow').textContent = eyebrow;
+  $('title').replaceChildren(...strong.flatMap((s, i) => [i ? el('br') : '', s, dim[i] ? el('span', {}, ` ${dim[i]}`) : '']));
+  $('meta').replaceChildren(...clean(meta).map((m) => el('span', {}, m)));
+  $('actions').replaceChildren(...clean(actions));
 }
 
-function gauge(label, key, show, d, own) {
-  const v = d[key], n = norm(data.days, d.i, key);
-  if (v == null) return null;
-  const row = el('div', { class: 'gauge' }, el('span', {}, label), el('strong', {}, show(v)));
-  if (!n) return row;
-  const [lo, hi] = own ?? [n.lo, n.hi], min = Math.min(n.min, v, lo), max = Math.max(n.max, v, hi), at = (x) => ((x - min) / (max - min || 1)) * 100;
-  const word = v < lo ? 'poniżej normy' : v > hi ? 'powyżej normy' : 'w normie';
-  const track = el('div', { class: 'track' }, el('i', { style: `left:${at(lo)}%;width:${at(hi) - at(lo)}%` }), el('b', { style: `left:${at(v)}%` }));
-  hint(track, `Twoja norma: od ${show(lo)} do ${show(hi)}`);
-  row.append(track, el('small', {}, word));
-  return row;
-}
+// ---------- dziś ----------
+function today() {
+  const D = data.days, d = D[sel], end = sel === D.length - 1, score = readiness(D, sel);
+  const btn = (name, label, step, off) => { const b = el('button', { class: 'pill round', 'aria-label': label, disabled: off }, icon(name)); b.onclick = () => { sel += step; render(); $('actions').querySelector(`[aria-label="${label}"]:enabled`)?.focus({ preventScroll: true }); }; return b; };
+  const back = el('button', { class: 'pill white', disabled: end }, end ? 'Dziś' : 'Wróć do dziś');
+  back.onclick = () => { sel = D.length - 1; render(); };
+  const ago = (() => { for (let i = sel; i >= 0; i--) if (D[i].acts.length) return sel - i; })();
+  const band = d.hrv_low ? [d.hrv_low, d.hrv_high] : (() => { const n = norm(D, sel, 'hrv'); return n && [n.lo, n.hi]; })();
+  head(cap(fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' })),
+    score == null ? ['Za mało danych,'] : ['Regeneracja', `Gotowość ${score}.`],
+    [score == null ? 'żeby ocenić ten dzień.' : `${level(score, 40, 60)}.`],
+    [d.hrv && `HRV ${num(d.hrv)} ms${band ? `, ${level(d.hrv, ...band)}` : ''}`, d.sleep && `${hm(d.sleep)} snu`,
+      ago === 0 ? `${d.acts.length} ${sessions(d.acts.length)} tego dnia` : ago && `ostatni trening ${ago === 1 ? 'dzień' : `${ago} dni`} wcześniej`],
+    btn('chevron-left', 'Poprzedni dzień', -1, sel <= 60), btn('chevron-right', 'Następny dzień', 1, end), back);
 
-function sleepBar(d) {
-  const parts = [['deep', 'głęboki'], ['rem', 'REM'], ['light', 'lekki']].filter(([k]) => d[k] > 0);
-  if (!d.sleep || parts.length < 3) return null;
-  return el('div', { class: 'sleep' }, parts.map(([k, name]) => el('div', { class: k, style: `flex:${d[k]}` }, el('i'), el('span', {}, name), el('span', {}, `${Math.floor(d[k] / 60)}:${String(d[k] % 60).padStart(2, '0')}`))));
-}
-
-function renderDay() {
-  const d = data.days[sel];
-  $('date').textContent = fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('sentence').textContent = sentence(data.days, sel);
-  lens.setAttribute('aria-valuemin', 0);
-  lens.setAttribute('aria-valuemax', data.days.length - 1 - scene.first());
-  lens.setAttribute('aria-valuenow', sel - scene.first());
-  lens.setAttribute('aria-valuetext', fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' }));
-  const body = [gauge('Sen', 'sleep', hm, d), sleepBar(d),
-    gauge('HRV', 'hrv', (v) => `${num(v)} ms`, d, d.hrv_low && [d.hrv_low, d.hrv_high]),
-    gauge('Tętno spoczynkowe', 'rhr', (v) => num(v), d),
-    gauge('Body Battery', 'bb_high', (v) => num(v), d)].filter(Boolean);
-  $('detail').replaceChildren(
-    el('div', { class: 'work' }, d.acts.length ? d.acts.map(workout) : el('p', { class: 'empty' }, 'Tego dnia nie ma treningu.')),
-    el('div', { class: 'body' }, body.length ? body : el('p', { class: 'empty' }, 'Garmin nie ma pomiarów z tego dnia.')));
-}
-
-function place(x) {
-  const lo = scene.xOf(scene.first()), hi = scene.xOf(data.days.length - 1);
-  x = Math.max(lo, Math.min(hi, x));
-  const i = scene.indexAt(x), y = Math.min(scene.yOf(i) - scene.state.r * 0.12, scene.floor());
-  const prev = scene.state.lens;
-  scene.state.lens = { x, y: prev && !calm ? prev.y + (y - prev.y) * 0.35 : y, to: y };
-  lens.style.transform = `translate(${x - scene.state.r}px, ${scene.state.lens.y - scene.state.r}px)`;
-  if (i !== sel) { sel = i; renderDay(); }
-  scene.draw();
-  cancelAnimationFrame(raf);
-  if (Math.abs(scene.state.lens.y - y) > 0.5) raf = requestAnimationFrame(() => place(x));
-}
-const snap = () => place(scene.xOf(sel));
-
-function glide(from, to) {
-  const t0 = performance.now();
-  const step = (t) => {
-    const k = Math.min(1, (t - t0) / 1100), e = 1 - Math.pow(1 - k, 3);
-    if (drag) return;
-    place(scene.xOf(from) + (scene.xOf(to) - scene.xOf(from)) * e);
-    if (k < 1) requestAnimationFrame(step); else snap();
+  const row = (label, key, show) => {
+    if (d[key] == null) return null;
+    const n = norm(D, sel, key), diff = n && Math.round(d[key] - n.mid);
+    return el('li', {}, el('span', {}, label), el('b', {}, show(d[key]), n && el('small', {}, diff ? ` ${diff > 0 ? '↑' : '↓'} ${show(Math.abs(diff)).replace(/\u00a0ms$/, '')}` : ' =')));
   };
-  requestAnimationFrame(step);
+  const vitals = clean([row('HRV', 'hrv', (v) => `${num(v)}\u00a0ms`), row('Tętno spoczynkowe', 'rhr', num), row('Sen', 'sleep', hm), row('Body Battery', 'bb_high', num), row('Stres', 'stress', num)]);
+  const wk = week(D, sel), wl = wk.map((x) => x?.load ?? 0), sum = wl.reduce((a, b) => a + b, 0), wa = wk.flatMap((x) => x?.acts ?? []);
+  const km = (k) => { const v = wa.filter((a) => a.kind === k).reduce((s, a) => s + (a.km ?? 0), 0); return v ? `${num(v, 1)} km ${k === 'run' ? 'biegu' : 'rowerem'}` : null; };
+  const past = D.slice(0, sel + 1).flatMap((x) => x.acts), run = past.findLast((a) => a.route) ?? past.findLast((a) => a.km) ?? past.at(-1);
+  const D14 = D.slice(0, sel + 1), short7 = rolling(D14.slice(-70), 'load', 7).slice(-28), long = rolling(D14.slice(-70), 'load', 28).slice(-28), d28 = D14.slice(-28);
+  const steps = d.steps ?? null, sn = clean(D.slice(Math.max(0, sel - 7), sel).map((x) => x.steps));
+  const vo = latest('vo2max', sel), voLine = clean(D14.map((x) => x.vo2max)).slice(-24);
+  const recent = past.slice(-4).reverse();
+
+  return [
+    tile('Gotowość', score == null ? null : level(score, 40, 60), 'tall',
+      score == null ? empty('Potrzeba przynajmniej 14 dni z pomiarami z zegarka.') : ring(score / 100, String(score), 'na 100', `Gotowość ${score} na 100`),
+      score != null && note('Wyliczona z HRV, tętna i snu na tle Twoich 60 dni. 50 to typowy dzień.'), vitals.length > 0 && el('ul', { class: 'vitals' }, vitals), vitals.length > 0 && note('Strzałka pokazuje różnicę od Twojej mediany.')),
+    tile('Ten tydzień', `${wa.length} ${sessions(wa.length)}`, '', big(num(sum / 60, 1), 'godz.'), note(clean([km('run'), km('ride')]).join(', ') || 'Od poniedziałku do niedzieli'),
+      bars(wk.map((x, i) => ({ v: wl[i], now: x === d, label: 'PWŚCPSN'[i], text: x ? `${cap(fmt(x.date, { weekday: 'long' }))}: ${x.load ? hm(x.load) : 'bez treningu'}` : 'Jeszcze przed Tobą' })))),
+    run ? tile(run.route || run.km ? 'Ostatnia trasa' : 'Ostatni trening', short(run.date), 'latest', (run.route && route(run.route)) || el('div', { class: 'noroute' }, icon(GLYPH[run.kind])),
+      el('p', { class: 'pair' }, el('b', {}, run.km ? `${num(run.km, 1)} km` : hm(run.min)), el('span', {}, clean([run.km && run.kind === 'run' && pace(run), run.hr && `tętno ${run.hr}`]).join(', '))), from(run.name))
+      : tile('Ostatni trening', null, '', empty('Tu pojawi się Twój pierwszy trening.')),
+    tile('Kroki', sn.length ? `śr. ${num(mean(sn))}` : null, 'low', steps == null ? empty('Brak danych z tego dnia.') : big(num(steps)), steps != null && el('p', { class: 'pair' }, el('b', {}, !sn.length ? 'Tego dnia' : steps >= mean(sn) ? 'Powyżej średniej' : `${num(mean(sn) - steps)} do średniej`)), note('Średnia z 7 poprzednich dni')),
+    tile('Obciążenie', '28 dni', '', lines([{ values: short7 }, { values: long, cls: 'peri' }], (i) => `${short(d28[i].date)}: ostatnio ${num(short7[i])} min dziennie, zwykle ${num(long[i])}`, { dot: false }),
+      el('div', { class: 'keys' }, el('p', {}, el('span', {}, el('i'), 'Ostatnie 7 dni'), el('b', {}, `${num(short7.at(-1))} min`)), el('p', {}, el('span', {}, el('i', { class: 'peri' }), 'Zwykle'), el('b', {}, `${num(long.at(-1))} min`))), note('Średnia dzienna')),
+    tile('VO₂ max', vo ? short(vo.date) : null, '', vo ? big(num(vo.vo2max, 1)) : empty('Garmin nie ma jeszcze pomiaru.'), vo && note('Ostatnie pomiary Garmina'), voLine.length > 1 && lines([{ values: voLine }], (i) => `VO₂ max ${num(voLine[i], 1)}`, { fill: false })),
+    tile('Ostatnio', null, 'rhythm', recent.length ? el('ul', {}, recent.map((a) => el('li', { class: a.date === d.date && 'on' }, el('small', {}, a.date === d.date ? 'ten dzień' : short(a.date)), el('i', { style: `--k:${KINDS[a.kind].color}` }), el('span', {}, a.name), el('small', {}, hm(a.min))))) : empty('Jeszcze nic tu nie ma.')),
+  ];
 }
 
-let drag = false;
-lens.addEventListener('pointerdown', (e) => { drag = true; lens.setPointerCapture(e.pointerId); });
-lens.addEventListener('pointermove', (e) => drag && place(e.clientX));
-for (const ev of ['pointerup', 'pointercancel']) lens.addEventListener(ev, () => { drag = false; snap(); });
-lens.addEventListener('keydown', (e) => {
-  const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7, Home: -1e4, End: 1e4 }[e.key];
-  if (!step) return;
-  e.preventDefault();
-  const i = Math.max(scene.first(), Math.min(data.days.length - 1, sel + step));
-  scene.state.lens = null;
-  place(scene.xOf(i));
-});
-$('day').addEventListener('click', (e) => { // kliknięcie grzbietu przenosi soczewkę
-  if (e.target === $('day') && Math.abs(e.clientY + scrollY - scene.state.lens.y) < 160) place(scene.xOf(scene.indexAt(e.clientX)));
-});
-
-// ---------- trendy ----------
-const inner = (node) => { const s = getComputedStyle(node); return node.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); };
-
-function renderTrends() {
-  const root = $('trends'), ws = weeks(data.days), last = data.days.slice(-84);
-  const main = el('div', { class: 'glass sheet' }), side = el('div', { class: 'glass sheet trio' });
-  root.replaceChildren(main, side);
-  const { svg, keys } = weekBars(ws, inner(main));
-  const tot = ws.map((w) => keys.reduce((s, k) => s + w[k], 0));
-  main.append(el('h2', {}, `${hm(tot.at(-1) * 60)} treningu w ostatnich 7 dniach`),
-    el('p', { class: 'sub' }, `Średnia z 12 tygodni to ${hm(mean(tot) * 60)}.`), legend(keys), svg,
-    table(['Tydzień do', ...keys.map((k) => KINDS[k].label)], ws.map((w) => [fmt(w.to, { day: 'numeric', month: 'short' }), ...keys.map((k) => hm(w[k] * 60))])));
-  const latest = last.findLast((d) => d.hrv_low);
-  for (const [label, key, show, band] of [
-    ['HRV', 'hrv', (v) => `${num(v)} ms`, latest && [latest.hrv_low, latest.hrv_high]],
-    ['Sen', 'sleep', hm], ['Tętno spoczynkowe', 'rhr', (v) => num(v)]]) {
-    const v = last.slice(-7).map((d) => d[key]).filter((x) => x != null), box = el('div');
-    side.append(box);
-    box.append(el('h3', {}, label, v.length ? el('strong', {}, show(mean(v))) : null), trend(last, key, box.clientWidth, show, band));
-  }
-  side.append(el('p', { class: 'sub' }, `Liczba i linia to średnia z 7 dni, kropki to pojedyncze dni.${latest ? ' Pas przy HRV to Twoja norma według Garmina.' : ''}`));
+// ---------- zdrowie ----------
+function health() {
+  const span = data.days.slice(-28), s7 = data.days.slice(-7), d = latest('sleep') ?? {}, nights = clean(last('sleep', 28)), at = (i) => cap(fmt(span[i].date, { day: 'numeric', month: 'long' }));
+  const vo = latest('vo2max'), kg = latest('weight');
+  head('Zdrowie, ostatnie 28 dni', [nights.length ? 'Śpisz średnio' : 'Brak danych o śnie'], [nights.length ? `${hm(mean(nights))}.` : 'z tego okresu.'],
+    [vo && `VO₂ max ${num(vo.vo2max, 1)}`, kg && `waga ${num(kg.weight, 1)} kg (${short(kg.date)})`, nights.length && `${nights.length} ${plural(nights.length, 'zmierzona noc', 'zmierzone noce', 'zmierzonych nocy')}`],
+    el('p', { class: 'sync' }, el('i'), synced()));
+  const metric = (label, key, unit, sub, opts = {}, cls) => {
+    const l = latest(key), v = last(key, 28);
+    return tile(label, l && opts.chip?.(l), cls, l ? big(num(l[key]), unit) : empty('Brak danych.'), l && note(sub(l)), lines([{ values: v, cls: opts.cls }, ...(opts.extra ? [{ values: last(opts.extra, 28), cls: 'faint' }] : [])],
+      (i) => `${at(i)}: ${num(v[i])}${unit ? ` ${unit}` : ''}`, opts));
+  };
+  const h = latest('hrv'), st = clean(last('stress', 28)), rn = norm(data.days, data.days.length, 'rhr'), stage = [['deep', 'głęboki'], ['rem', 'REM'], ['light', 'lekki']].filter(([k]) => d[k] != null);
+  return [
+    tile('Sen', d.sleep_score && `wynik ${d.sleep_score}`, '', d.sleep ? ring(d.sleep / 480, `${Math.floor(d.sleep / 60)}:${String(d.sleep % 60).padStart(2, '0')}`, short(d.date), `${hm(d.sleep)} snu`) : empty('Brak danych.'), d.sleep && note('Pełny okrąg to 8 godzin.'),
+      stage.length > 0 && el('div', { class: 'keys three' }, stage.map(([k, n]) => el('p', {}, el('span', {}, n), el('b', {}, hm(d[k])))))),
+    metric('HRV', 'hrv', 'ms', (l) => (l.hrv_low ? `Twoja norma: ${l.hrv_low}–${l.hrv_high} ms` : 'Średnia z nocy'), { band: h?.hrv_low && [h.hrv_low, h.hrv_high], fill: false, chip: (l) => l.hrv_low && level(l.hrv, l.hrv_low, l.hrv_high) }),
+    tile('Stres w ciągu dnia', st.length ? `śr. ${num(mean(st))}` : null, '', bubbles(span.map((x) => ({ v: x.stress, cls: x.stress < 26 ? 'peri' : x.stress < 36 ? 'sky' : 'coral' })), (i) => `${at(i)}: stres ${span[i].stress}`),
+      el('div', { class: 'legend' }, [['peri', 'spokój, do 25'], ['sky', '26–35'], ['coral', 'powyżej 35']].map(([c, t]) => el('span', {}, el('i', { class: c }), t)))),
+    metric('Body Battery', 'bb_high', '', (l) => `Szczyt dnia, minimum ${l.bb_low ?? '–'}`, { extra: 'bb_low', fill: false, chip: (l) => short(l.date) }),
+    tile('Sen, 7 nocy', clean(last('sleep', 7)).length ? `śr. ${hm(mean(clean(last('sleep', 7))))}` : null, '', bars(s7.map((x) => ({ v: x.sleep, label: fmt(x.date, { weekday: 'short' }).replace('.', ''), text: `${cap(fmt(x.date, { weekday: 'long' }))}: ${x.sleep ? hm(x.sleep) : 'brak pomiaru'}` })))),
+    metric('Tętno spoczynkowe', 'rhr', 'ud./min', () => (rn ? `Zwykle ${num(rn.lo)}–${num(rn.hi)}` : 'Ostatni pomiar'), { cls: 'coral', chip: (l) => rn && level(l.rhr, rn.lo, rn.hi) }),
+    metric('Kroki', 'steps', '', () => `Średnio ${num(mean(clean(last('steps', 28)).concat(clean(last('steps', 28)).length ? [] : [0])))} dziennie`, { chip: (l) => short(l.date) }),
+    tile('VO₂ max', vo ? short(vo.date) : null, 'low', vo ? big(num(vo.vo2max, 1)) : empty('Garmin nie ma jeszcze pomiaru.'), vo && note('Im wyżej, tym lepsza wydolność.')),
+  ];
 }
 
-// ---------- siła ----------
-function renderStrength() {
-  const root = $('strength'), ls = lifts(data.days).slice(0, 7), ms = muscleSets(data.days).slice(0, 10);
-  if (!ls.length && !ms.length) {
-    root.replaceChildren(el('div', { class: 'glass sheet' }, el('h2', {}, 'Tu pojawią się treningi siłowe z Hevy'), el('p', { class: 'sub' }, 'Dodaj klucz Hevy w ustawieniach repozytorium, a dane dojdą przy następnym odświeżeniu.')));
-    return;
-  }
-  const from = data.days.length - 84, to = data.days.length - 1, top = Math.max(...ms.map((m) => Math.max(m.now, m.avg)), 1);
-  root.replaceChildren(
-    el('div', { class: 'glass sheet' }, el('h2', {}, 'Szacowany maks na jedno powtórzenie'), el('p', { class: 'sub' }, 'Ostatnie 12 tygodni. Zmiana liczona od pierwszego treningu w tym okresie.'),
-      el('ul', { class: 'lifts' }, ls.map(({ title, pts }) => {
-        const diff = pts.at(-1).v - pts[0].v;
-        return el('li', {}, el('span', {}, title), spark(pts, from, to), el('strong', {}, `${num(pts.at(-1).v)} kg`), el('small', {}, Math.abs(diff) < 0.5 ? 'bez zmian' : `${diff > 0 ? '+' : '−'}${num(Math.abs(diff), 1)} kg`));
-      }))),
-    el('div', { class: 'glass sheet' }, el('h2', {}, 'Serie w ostatnich 7 dniach'), el('p', { class: 'sub' }, 'Kreska to Twoja średnia tygodniowa z poprzednich 4 tygodni.'),
-      el('ul', { class: 'muscles' }, ms.map((m) => {
-        const li = el('li', {}, el('span', {}, m.label), el('div', {}, el('i', { style: `width:${(m.now / top) * 100}%` }), el('b', { style: `left:${(m.avg / top) * 100}%` })), el('strong', {}, String(m.now)));
-        hint(li, `${m.label}: ${m.now} ${plural(m.now, 'seria', 'serie', 'serii')}, średnio ${num(m.avg, 1)}`);
-        return li;
-      }))));
+// ---------- treningi ----------
+function workouts() {
+  const span = data.days.slice(-28).flatMap((d) => d.acts), all = data.days.flatMap((d) => d.acts), ws = weeks(data.days), keys = Object.keys(KINDS).filter((k) => ws.some((w) => w[k] > 0));
+  const total = span.reduce((s, a) => s + a.min, 0), kmRun = span.filter((a) => a.kind === 'run').reduce((s, a) => s + (a.km ?? 0), 0);
+  const mix = Object.keys(KINDS).map((k) => ({ k, color: KINDS[k].color, v: span.filter((a) => a.kind === k).reduce((s, a) => s + a.min, 0) })).filter((p) => p.v);
+  head('Treningi, ostatnie 28 dni', [`${span.length} ${sessions(span.length)}.`], [span.length ? `Razem ${hm(total)}.` : 'Czas na pierwszy.'],
+    [kmRun && `${num(kmRun, 1)} km biegu`, [...new Set(span.flatMap((a) => a.sources))].map((s) => NAME[s]).join(' + ') || null], el('p', { class: 'sync' }, el('i'), synced()));
+  const hours = (w) => keys.reduce((s, k) => s + w[k], 0), ls = lifts(data.days).slice(0, 6), ms = muscleSets(data.days).slice(0, 7), top = Math.max(...ms.map((m) => Math.max(m.now, m.avg)), 1);
+  const strength = data.days.slice(-84).some((d) => d.acts.some((a) => a.exercises?.length));
+  const lift = ({ title, pts }) => {
+    const p = pts.at(-1), e = data.days[p.i].acts.flatMap((a) => a.exercises ?? []).find((x) => x.title === title), best = e.sets.reduce((b, s) => (s[0] > b[0] ? s : b)), diff = p.v - pts[0].v;
+    return hint(el('li', {}, el('div', {}, el('b', {}, title), el('small', {}, `${e.sets.length} × ${best[1]}, ${short(p.date)}`), el('span', { class: 'dashes' }, e.sets.map(() => el('i')))), el('p', { class: 'big' }, num(best[0], best[0] % 1 ? 1 : 0), el('small', {}, 'kg'))),
+      `Szacowany maks: ${num(p.v)} kg (${diff >= 0 ? '+' : '−'}${num(Math.abs(diff), 1)} kg w 12 tygodni)`);
+  };
+  return [
+    tile('Ostatnie', '12 najnowszych', 'list', all.length ? el('ul', {}, all.slice(-12).reverse().map((a) => el('li', {}, el('span', { class: 'glyph' }, icon(GLYPH[a.kind])),
+      el('div', {}, el('b', {}, a.name), el('small', {}, `${short(a.date)}, ${a.sources.map((s) => NAME[s]).join(' + ')}`)),
+      el('div', {}, el('b', {}, a.km ? `${num(a.km, 1)} km` : hm(a.min)), el('small', {}, clean([a.km && hm(a.min), a.sets && `${a.sets} ${plural(a.sets, 'seria', 'serie', 'serii')}`, a.hr && `tętno ${a.hr}`]).join(', ')))))) : empty('Tu pojawią się Twoje treningi.')),
+    tile('Godziny tygodniowo', '12 tygodni', 'wide', big(num(mean(ws.map(hours)), 1), 'godz. średnio'), stacked(ws, keys, (w) => `${short(w.from)} – ${short(w.to)}: ${hours(w) ? keys.filter((k) => w[k]).map((k) => `${KINDS[k].label.toLowerCase()} ${hm(w[k] * 60)}`).join(', ') : 'bez treningu'}`, (w, i) => (i % 2 ? fmt(w.to, { day: 'numeric', month: 'numeric' }) : '')),
+      keys.length > 1 && el('div', { class: 'legend' }, keys.map((k) => el('span', {}, el('i', { style: `background:${KINDS[k].color}` }), KINDS[k].label)))),
+    tile('Podział czasu', '28 dni', 'mix', mix.length ? el('div', {}, donut(mix), el('ul', {}, mix.map((p) => el('li', {}, el('i', { style: `background:${p.color}` }), KINDS[p.k].label, el('b', {}, `${Math.round((p.v / total) * 100)}%`))))) : empty('Brak treningów w tym okresie.')),
+    tile('Siła', strength ? 'Hevy' : null, 'strength', strength
+      ? el('div', {}, el('ul', { class: 'lifts' }, ls.map(lift)), el('div', { class: 'muscles' }, el('small', {}, 'Serie w 7 dniach. Kreska to średnia z 4 tygodni.'), el('ul', {}, ms.map((m) => el('li', {}, el('span', {}, m.label), el('div', {}, el('i', { style: `width:${(m.now / top) * 100}%` }), el('u', { style: `left:${(m.avg / top) * 100}%` })), el('b', {}, String(m.now)))))))
+      : empty('Tu pojawią się ćwiczenia, ciężary i serie, gdy podłączysz Hevy.')),
+  ];
 }
 
-// ---------- nawigacja ----------
-const RENDER = { day: () => { scene.state.lens = null; snap(); }, trends: renderTrends, strength: renderStrength };
-function go(view) {
-  document.body.dataset.view = view;
-  for (const v of Object.keys(RENDER)) $(v).hidden = v !== view;
-  for (const b of $('tabs').children) b.dataset.go === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
-  $('date').textContent = view === 'day' ? fmt(data.days[sel].date, { weekday: 'long', day: 'numeric', month: 'long' }) : view === 'trends' ? 'Trendy' : 'Siła';
-  scrollTo(0, 0);
-  scene.layout();
-  RENDER[view]();
+// ---------- źródła ----------
+const when = (iso) => new Date(iso).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const synced = () => (data.demo ? 'Dane przykładowe' : `Pobrano ${when(data.generated_at)}`);
+function sources() {
+  const on = Object.values(data.sources).filter((s) => s.state !== 'off').length, days = data.days.slice(-90), acts = days.flatMap((d) => d.acts);
+  const lock = el('button', { class: 'pill' }, 'Zablokuj na tym urządzeniu');
+  lock.onclick = async () => { await forget(); location.reload(); };
+  head('Źródła danych', [`${on} ${plural(on, 'źródło', 'źródła', 'źródeł')}.`], ['Jeden widok.'], [synced(), 'odświeża się samo 7 razy dziennie'], data.demo ? null : lock);
+  const bar = (label, n, max) => el('li', {}, el('span', {}, label), el('div', {}, el('i', { style: `width:${max ? (n / max) * 100 : 0}%` })), el('b', {}, String(n)));
+  const count = (key) => days.filter((d) => d[key] != null).length;
+  const what = { garmin: 'Sen, HRV, tętno, stres, Body Battery, kroki i treningi z zegarka.', strava: 'Treningi i kształt tras.', hevy: 'Ćwiczenia, serie i ciężary z siłowni.' };
+  const tiles = Object.entries(data.sources).map(([k, s]) => {
+    const mine = acts.filter((a) => a.sources.includes(k)).length;
+    return tile(NAME[k], { ok: 'działa', off: 'niepodłączone', error: 'problem' }[s.state], `source ${s.state}`, el('p', {}, what[k]),
+      s.message && el('p', { class: 'warn' }, s.message), s.at && note(`Ostatnie pobranie: ${when(s.at)}`), s.state !== 'off' && el('ul', {}, [
+        ...(k === 'garmin' ? [bar('Sen', count('sleep'), 90), bar('HRV', count('hrv'), 90), bar('Tętno', count('rhr'), 90)] : []), bar('Treningi', mine, acts.length)]),
+      s.state !== 'off' && note(k === 'garmin' ? 'Dni z pomiarem i liczba treningów z 90 dni' : 'Liczba treningów z 90 dni'));
+  });
+  return data.demo ? [tile('Dane przykładowe', null, 'source', el('p', {}, 'Liczby są wymyślone. Zastąpią je Twoje dane, gdy klucze i hasło trafią do sekretów repozytorium.')), ...tiles] : tiles;
+}
+
+// ---------- całość ----------
+const VIEWS = { today, health, workouts, sources };
+function render() {
+  $('tip').hidden = true;
+  $('grid').className = view;
+  $('grid').replaceChildren(...VIEWS[view]());
+  for (const b of $('rail').querySelectorAll('button')) b.dataset.go === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   glaze();
 }
-$('tabs').addEventListener('click', (e) => e.target.dataset.go && go(e.target.dataset.go));
-
-function renderStatus() {
-  const bad = Object.values(data.sources).some((s) => s.state === 'error');
-  const at = new Date(data.generated_at), today = at.toDateString() === new Date().toDateString();
-  $('status').textContent = data.demo ? 'Dane przykładowe' : bad ? 'Problem z danymi' : today ? `Dziś ${at.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}` : at.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
-  const when = (s) => s.at ? new Date(s.at).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
-  const lock = el('button', { class: 'quiet' }, 'Zablokuj na tym urządzeniu'), close = el('button', { class: 'primary' }, 'Zamknij');
-  lock.onclick = async () => { await forget(); location.reload(); };
-  close.onclick = () => $('sources').close();
-  $('sources').replaceChildren(el('h2', { id: 'sources-title' }, data.demo ? 'To są dane przykładowe' : 'Źródła danych'),
-    data.demo ? el('p', {}, 'Liczby są wymyślone. Zastąpią je Twoje dane, gdy klucze i hasło trafią do sekretów repozytorium.')
-      : el('ul', {}, Object.entries(data.sources).map(([k, s]) => el('li', {}, el('strong', {}, SOURCE[k]),
-        el('span', {}, s.state === 'ok' ? `Pobrano ${when(s)}` : s.state === 'off' ? 'Niepodłączone' : `${s.message}${s.at ? ` Ostatnie dane: ${when(s)}.` : ''}`),
-        s.state === 'ok' && s.message && el('span', {}, s.message)))),
-    el('div', { class: 'row' }, !data.demo && lock, close));
-}
-$('status').onclick = () => $('sources').showModal();
-$('sources').addEventListener('click', (e) => e.target === $('sources') && $('sources').close());
+$('rail').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go]');
+  if (!b) return;
+  view = b.dataset.go; scrollTo(0, 0); intro(); render();
+});
+let timer;
+function intro() { document.body.classList.add('intro'); clearTimeout(timer); timer = setTimeout(() => document.body.classList.remove('intro'), 1300); }
 
 function start(raw) {
   data = prepare(raw);
-  $('lock').hidden = true; $('app').hidden = $('tabs').hidden = false;
-  scene.setDays(data.days);
   sel = data.days.length - 1;
-  renderStatus(); renderDay(); go('day');
-  if (!calm) { scene.state.lens = null; glide(Math.max(scene.first(), sel - 24), sel); }
+  const bad = Object.values(data.sources).some((s) => s.state === 'error');
+  $('dot').className = bad ? 'bad' : ''; $('dot').title = bad ? 'Jedno ze źródeł ma problem' : 'Dane są aktualne';
+  $('lock').hidden = true; $('app').hidden = $('rail').hidden = false;
+  intro(); render();
 }
-
-let rs;
-addEventListener('resize', () => {
-  clearTimeout(rs);
-  rs = setTimeout(() => {
-    scene.layout();
-    if (!data) return;
-    sel = Math.max(sel, scene.first());
-    RENDER[document.body.dataset.view](); glaze();
-  }, 80);
-});
 
 const get = async (url) => { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? r.json() : null; };
 
 async function boot() {
-  scene.layout(); glaze();
   const box = await get('data/data.enc.json');
   if (!box) return start(await get('data/demo.json'));
   const known = await openRemembered(box);
   if (known) return start(known);
-  $('lock').hidden = false; $('password').focus();
+  $('lock').hidden = false; glaze(); $('password').focus();
   $('lock').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('lock').querySelector('button');
     btn.disabled = true; btn.textContent = 'Otwieram'; $('lock-error').textContent = '';
-    try { start(await openWith($('password').value, box, $('remember').checked)); $('password').value = ''; }
+    try { const raw = await openWith($('password').value, box, $('remember').checked); $('password').value = ''; start(raw); }
     catch { $('lock-error').textContent = 'To hasło nie pasuje. Sprawdź wielkość liter i spróbuj ponownie.'; $('password').select(); }
     btn.disabled = false; btn.textContent = 'Otwórz';
   });
 }
-document.fonts.ready.then(() => scene.draw());
 boot();
