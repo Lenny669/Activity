@@ -3,9 +3,9 @@ import { KINDS, fmt, hm, mean, num, readiness } from '../model.js';
 import { S, big, cap, clean, full, head, note, openDay, plain, segments, sessions, tile, empty } from '../ui.js';
 
 const METRICS = {
-  load: { name: 'Trening', hue: 'ca', get: (d) => d.load || null, show: hm, none: 'bez treningu', month: 'godziny razem' },
-  score: { name: 'Gotowość', hue: 'cb', get: (d) => (d.score ??= readiness(S.data.days, d.i)), show: (v) => num(v), none: 'brak pomiaru', month: 'średnio' },
-  sleep: { name: 'Sen', hue: 'cd', get: (d) => d.sleep, show: hm, none: 'brak pomiaru', month: 'średnio' },
+  load: { name: 'Trening', kind: 'min', hue: 'ca', get: (d) => d.load || null, show: hm, none: 'bez treningu', month: 'godziny razem' },
+  score: { name: 'Gotowość', hue: 'ca', get: (d) => (d.score ??= readiness(S.data.days, d.i)), show: (v) => num(v), none: 'brak pomiaru', month: 'średnio' },
+  sleep: { name: 'Sen', kind: 'min', hue: 'cb', get: (d) => d.sleep, show: hm, none: 'brak pomiaru', month: 'średnio' },
   steps: { name: 'Kroki', hue: 'ce', get: (d) => d.steps, show: (v) => num(v), none: 'brak pomiaru', month: 'średnio' },
 };
 
@@ -41,8 +41,8 @@ export function calendar() {
   const top = D[values.indexOf(sorted.at(-1))];
   return [
     tile(M.name, S.metric === 'load' ? null : 'ciemniejszy: mniej, jaśniejszy: więcej', `full ${M.hue}`, year, S.metric === 'load' && el('div', { class: 'legend' }, kinds.map((k) => el('span', {}, el('i', { style: `background:${KINDS[k].color}` }), KINDS[k].label)), el('span', {}, 'Im mocniejszy kolor, tym dłuższy trening.'))),
-    tile('Dni tygodnia', 'średnio', M.hue, sorted.length ? note(`Najwięcej mają ${NAMES[best]}.`) : null, bars(byDay.map((v, i) => ({ v, now: i === best, label: 'PWŚCPSN'[i], text: `${cap(NAMES[i])}: ${v == null ? 'brak danych' : M.show(v)}` })))),
-    tile('Miesiąc po miesiącu', M.month, `two ${M.hue}`, bars(byMonth.map((x) => ({ v: x.v, label: fmt(x.day, { month: 'short' }), text: `${cap(fmt(x.day, { month: 'long' }))}: ${x.v == null ? M.none : M.show(x.v)}` })))),
+    tile('Dni tygodnia', 'średnio', M.hue, sorted.length ? note(`Najwięcej mają ${NAMES[best]}.`) : null, bars(byDay.map((v, i) => ({ v, now: i === best, label: 'PWŚCPSN'[i], text: `${cap(NAMES[i])}: ${v == null ? 'brak danych' : M.show(v)}` })), M.kind)),
+    tile('Miesiąc po miesiącu', M.month, `two ${M.hue}`, bars(byMonth.map((x) => ({ v: x.v, label: fmt(x.day, { month: 'short' }), text: `${cap(fmt(x.day, { month: 'long' }))}: ${x.v == null ? M.none : M.show(x.v)}` })), M.kind)),
     top && sorted.length ? tile('Najlepszy dzień', null, `low ${M.hue}`, big(M.show(sorted.at(-1))), note(full(top.date)), (() => { const b = el('button', { class: 'pill' }, 'Otwórz ten dzień'); b.onclick = () => openDay(top.i); return b; })()) : tile('Najlepszy dzień', null, '', empty('Pojawi się z pierwszymi danymi.')),
   ].filter(Boolean);
 }

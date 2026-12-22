@@ -9,9 +9,11 @@ GitHub Actions pobiera dane kilka razy dziennie, szyfruje je Twoim hasłem i pub
 - **Kalendarz**: cały rok dzień po dniu. Kliknięcie otwiera wybrany dzień.
 - **Cele**: tygodniowe cele treningu, biegania, snu i kroków. Startują z Twojej mediany, zmienisz je przyciskami.
 - **Odkrycia**: rekordy oraz to, co w Twoich danych chodzi w parze, na przykład długość snu i HRV.
-- **Ustawienia**: 12 stylów, nasycenie kolorów, przezroczystość szkła, mapa i stan aplikacji.
+- **Ustawienia**: 12 teł, 8 stylów kafelków i 13 zestawów kolorów do dowolnego łączenia, nasycenie, przezroczystość szkła, mapa i stan aplikacji.
 
-Kliknięcie treningu otwiera szczegóły: mapę, tempo, tętno i wysokość na trasie, kilometry, strefy tętna albo serie z Hevy. Przebieg na trasie jest dostępny dla 60 ostatnich treningów ze Stravy i dociąga się po 30 na odświeżenie.
+Wykresy mają z boku skalę. Najechanie albo dotknięcie pokazuje wartość z wybranego dnia.
+
+Kliknięcie treningu otwiera szczegóły: mapę, tempo, tętno i wysokość na trasie, kilometry, strefy tętna albo serie z Hevy. Trasę można odtworzyć z góry albo w 3D: animacja zwalnia i przyspiesza razem z tempem, a wysokość ściany pokazuje teren. Bez mapy widok 3D też działa. Przebieg na trasie jest dostępny dla 60 ostatnich treningów ze Stravy i dociąga się po 30 na odświeżenie.
 
 Styl, cele i inne ustawienia zapamiętuje przeglądarka na danym urządzeniu.
 

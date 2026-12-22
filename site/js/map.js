@@ -52,17 +52,18 @@ function credit() {
 export function sweep() { for (const m of live) if (!m.getContainer().isConnected) { m.remove(); live.delete(m); } }
 
 // lines: [[ [szer, dł], ... ], ...]. fallback: rysunek trasy, który zostaje, gdy mapy nie da się wczytać.
-export function mapBox(lines, fallback, { interactive = false, gradient, label = 'Mapa trasy' } = {}) {
+export function mapBox(lines, fallback, { interactive = false, gradient, label = 'Mapa trasy', onMap, onPlain } = {}) {
   const box = el('div', { class: 'map', role: 'group', 'aria-label': label }, fallback);
   let dot;
   box.mark = (p) => { if (dot) { dot.getElement().hidden = !p; if (p) dot.setLngLat([p[1], p[0]]); } };
-  if (!options.map) return box;
+  if (!options.map) { onPlain?.(box); return box; }
   // Gdy mapy nie da się pokazać, zostaje rysunek trasy i jedno zdanie, dlaczego.
   const fail = (why) => {
     box.classList.remove('ready'); box.querySelectorAll('.canvas, .credit, .map-note').forEach((e) => e.remove());
     const again = el('button', { class: 'pill' }, 'Spróbuj ponownie');
-    again.onclick = (e) => { e.stopPropagation(); tries = 0; box.querySelector('.map-note').remove(); begin(); };
+    again.onclick = (e) => { e.stopPropagation(); tries = 0; box.querySelector('.map-note').remove(); box.querySelector('.plain')?.remove(); box.classList.remove('drawn'); begin(); };
     again.onkeydown = (e) => e.stopPropagation();
+    onPlain?.(box);
     box.append(el('div', { class: 'map-note' }, el('p', {}, WHY[why][interactive ? 1 : 0]), interactive && again));
   };
   let tries = 0;
@@ -106,6 +107,7 @@ export function mapBox(lines, fallback, { interactive = false, gradient, label =
         if (interactive) { dot = pin('dot-pin', lines[0][0]); dot.getElement().hidden = true; }
       }
       if (interactive) map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
+      onMap?.(map, gl);
       box.classList.add('ready');
     });
   };

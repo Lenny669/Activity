@@ -30,14 +30,44 @@ export function hoverTips(root, selector) {
   root.addEventListener('pointerover', show); root.addEventListener('focusin', show);
   root.addEventListener('pointerleave', hideTip); root.addEventListener('focusout', hideTip);
 }
-// Podpowiedź i pionowa linia przy najbliższym punkcie, z myszy, palca i klawiatury.
-function explore(plot, xs, text, onMove) {
-  const cross = el('i', { class: 'cross', hidden: '' });
-  plot.append(cross);
+// ---------- skala z boku ----------
+// Rodzaj skali: krok i podpis. Wartości na osi są zawsze okrągłe.
+const DEC = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000];
+const pl = (v, d = 0) => v.toLocaleString('pl-PL', { maximumFractionDigits: d });
+export const SCALE = {
+  num: { steps: DEC, show: (v) => (v >= 1000 ? `${pl(v / 1000, 1)}k` : pl(v, v < 5 ? 2 : 1)) },
+  min: { steps: [5, 10, 15, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 3000, 6000], show: (v) => (v % 60 && v < 60 ? `${v}′` : `${pl(v / 60, 1)} h`) },
+  hours: { steps: DEC, show: (v) => `${pl(v, 1)} h` },
+};
+// Od dwóch do czterech podziałek w zakresie lo–hi. Zwraca pary [wartość, podpis].
+function ticks(lo, hi, kind = 'num') {
+  if (typeof kind === 'function') return kind(lo, hi);
+  const { steps, show } = SCALE[kind], inside = (q) => { const out = []; for (let v = Math.ceil(lo / q - 1e-9) * q; v <= hi + 1e-9; v += q) out.push(v); return out; };
+  const pick = steps.map(inside).find((t) => t.length <= 4) ?? [];
+  return pick.map((v) => [v, show(v)]);
+}
+// Podziałki tempa: pełne pół minuty na kilometr, choć wykres rośnie z prędkością.
+export const paceTicks = (offset = 0) => (lo, hi) => {
+  const slow = 1000 / Math.max(0.6, lo + offset), fast = 1000 / (hi + offset);
+  for (const q of [10, 15, 30, 60, 120, 300]) { const out = []; for (let s = Math.ceil(fast / q) * q; s <= slow; s += q) out.push([1000 / s - offset, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`]); if (out.length <= 3) return out; }
+  return [];
+};
+const axis = (marks, y) => { // y: wartość na procent od góry
+  const seen = marks.filter(([v]) => y(v) >= -1 && y(v) <= 101);
+  return seen.length ? el('p', { class: 'axis', 'aria-hidden': 'true' }, seen.map(([v, t]) => el('b', { style: `top:${y(v)}%` }, t))) : null;
+};
+const room = (node, a) => { if (a) { node.style.setProperty('--ax', `${Math.max(...[...a.children].map((b) => b.textContent.length)) * 6 + 7}px`); node.classList.add('scaled'); node.prepend(a); } return node; };
+
+// Podpowiedź, pionowa linia i kropka przy najbliższym punkcie, z myszy, palca i klawiatury.
+// Po dotknięciu wartość zostaje na ekranie, dopóki nie dotkniesz innego miejsca.
+function explore(plot, xs, text, onMove, ys) {
+  const cross = el('i', { class: 'cross', hidden: '' }), spot = ys && el('b', { class: 'spot', hidden: '' });
+  plot.append(cross); if (spot) plot.append(spot);
   let at = xs.length - 1;
   const show = () => {
     const r = plot.getBoundingClientRect();
     cross.hidden = false; cross.style.left = `${xs[at]}%`;
+    if (spot) { spot.hidden = false; spot.style.left = `${xs[at]}%`; spot.style.top = `${ys[at]}%`; }
     showTip(text(at), r.x + (r.width * xs[at]) / 100, r.y);
     onMove?.(at);
   };
@@ -46,10 +76,11 @@ function explore(plot, xs, text, onMove) {
     at = xs.reduce((b, v, i) => (Math.abs(v - x) < Math.abs(xs[b] - x) ? i : b), 0);
     show();
   };
-  const hide = () => { cross.hidden = true; hideTip(); onMove?.(null); };
+  const hide = () => { cross.hidden = true; if (spot) spot.hidden = true; hideTip(); onMove?.(null); };
+  const away = (e) => { if (!plot.contains(e.target)) { hide(); document.removeEventListener('pointerdown', away); } };
   plot.tabIndex = 0;
   plot.addEventListener('pointermove', move); plot.addEventListener('pointerdown', move);
-  plot.addEventListener('pointerleave', hide); plot.addEventListener('blur', hide);
+  plot.addEventListener('pointerleave', (e) => (e.pointerType === 'mouse' ? hide() : document.addEventListener('pointerdown', away))); plot.addEventListener('blur', hide);
   plot.addEventListener('focus', () => plot.matches(':focus-visible') && show());
   plot.addEventListener('keydown', (e) => {
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -66,17 +97,17 @@ export function ring(part, big, small, label) {
     el('div', {}, el('b', {}, big), small && el('small', {}, small)));
 }
 
-export function bars(items) {
+export function bars(items, kind) {
   const top = Math.max(...items.map((i) => i.v ?? 0), 0.01);
-  return el('div', { class: 'bars' }, items.map((i) => hint(el('div', { 'aria-label': i.text, role: 'img', class: i.now && 'now' },
-    el('span', {}, el('i', { class: i.v ? '' : 'none', style: i.v ? `height:${Math.max(4, (i.v / top) * 100)}%${i.color ? `;background:${i.color}` : ''}` : null })), el('small', {}, i.label)), i.text)));
+  return room(el('div', { class: 'bars' }, items.map((i) => hint(el('div', { 'aria-label': i.text, role: 'img', class: i.now && 'now' },
+    el('span', {}, el('i', { class: i.v ? '' : 'none', style: i.v ? `height:${Math.max(4, (i.v / top) * 100)}%${i.color ? `;background:${i.color}` : ''}` : null })), el('small', {}, i.label)), i.text))), top > 0.01 && axis(ticks(top * 0.12, top, kind), (v) => 100 - (v / top) * 100));
 }
 
 export function stacked(ws, keys, text, label) {
   const top = Math.max(...ws.map((w) => keys.reduce((s, k) => s + w[k], 0)), 0.01);
-  return el('div', { class: 'bars slim' }, ws.map((w, n) => hint(el('div', { role: 'img', 'aria-label': text(w) },
+  return room(el('div', { class: 'bars slim' }, ws.map((w, n) => hint(el('div', { role: 'img', 'aria-label': text(w) },
     el('span', {}, keys.some((k) => w[k] > 0) ? keys.toReversed().map((k) => w[k] > 0 && el('i', { style: `height:${(w[k] / top) * 100}%;background:${KINDS[k].color}` })) : el('i', { class: 'none' })),
-    el('small', {}, label(w, n))), text(w))));
+    el('small', {}, label(w, n))), text(w)))), top > 0.01 && axis(ticks(top * 0.12, top, 'hours'), (v) => 100 - (v / top) * 100));
 }
 
 const curve = (pts) => pts.map(([x, y], i) => {
@@ -86,7 +117,7 @@ const curve = (pts) => pts.map(([x, y], i) => {
 }).join('');
 
 // lines: [{ values, cls }]; brak pomiaru przerywa linię
-export function lines(series, text, { band, fill = true, dot = true, xs, onMove } = {}) {
+export function lines(series, text, { band, fill = true, dot = true, xs, onMove, kind, ends } = {}) {
   const n = series[0].values.length, all = series.flatMap((s) => s.values).filter((v) => v != null);
   if (all.length < 2) return el('p', { class: 'empty' }, 'Brak danych z tego okresu.');
   let lo = Math.min(...all), hi = Math.max(...all);
@@ -109,14 +140,18 @@ export function lines(series, text, { band, fill = true, dot = true, xs, onMove 
   const v = series[0].values.at(-1);
   if (dot && v != null) plot.append(el('b', { class: `end ${series[0].cls ?? ''}`, style: `top:${y(v)}%` }));
   const ok = series[0].values.map((q, i) => (q == null ? -1 : i)).filter((i) => i >= 0);
-  return explore(plot, ok.map(x), (i) => text(ok[i]), onMove && ((i) => onMove(i == null ? null : ok[i])));
+  if (ends) plot.append(el('p', { class: 'ends-x', 'aria-hidden': 'true' }, ends.map((t) => el('span', {}, t))));
+  room(plot, axis(ticks(lo, hi, kind), y));
+  return explore(plot, ok.map(x), (i) => text(ok[i]), onMove && ((i) => onMove(i == null ? null : ok[i])), ok.map((i) => y(series[0].values[i])));
 }
 
-export function bubbles(items, text) { // items: [{ v, cls }]
+export function bubbles(items, text, ends) { // items: [{ v, cls }]
   const pts = items.map((p, i) => ({ ...p, i })).filter((p) => p.v != null);
   if (pts.length < 2) return el('p', { class: 'empty' }, 'Brak danych z tego okresu.');
-  const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v)), x = (i) => 3 + (i / (items.length - 1)) * 94;
-  const plot = el('div', { class: 'plot bubbles', role: 'img', 'aria-label': text(pts.at(-1).i) }, pts.map((p) => el('b', { class: p.cls, style: `left:${x(p.i)}%;top:${92 - ((p.v - lo) / (hi - lo || 1)) * 84}%` })));
+  const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v)), x = (i) => 3 + (i / (items.length - 1)) * 94, y = (v) => 92 - ((v - lo) / (hi - lo || 1)) * 84;
+  const plot = el('div', { class: 'plot bubbles', role: 'img', 'aria-label': text(pts.at(-1).i) }, pts.map((p) => el('b', { class: p.cls, style: `left:${x(p.i)}%;top:${y(p.v)}%` })));
+  if (ends) plot.append(el('p', { class: 'ends-x', 'aria-hidden': 'true' }, ends.map((t) => el('span', {}, t))));
+  room(plot, axis(ticks(lo, hi), y));
   return explore(plot, pts.map((p) => x(p.i)), (k) => text(pts[k].i));
 }
 

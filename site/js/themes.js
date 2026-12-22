@@ -24,16 +24,27 @@ export const THEMES = {
   pastel: { name: 'Pastel', map: 'positron', light: true, photo: true, tint: ['255 255 255', '255 252 254'], active: '#4a2a86', logo: '#8a5fd0', colors: ['#7a4fc4', '#0b7fa6', '#cf3f6e', '#00877f', '#c26a00'],
     wash: 'linear-gradient(rgba(235,246,248,.45),rgba(250,238,244,.4))' },
 };
+// Kolory można dobrać osobno od tła. „auto” bierze je z tła.
+export const PALETTES = { auto: 'Jak tło', jezioro: 'Lazur', dolina: 'Miód', noc: 'Szafir', paproc: 'Zieleń', fala: 'Laguna', kanion: 'Ogień', pomost: 'Koral', dalia: 'Fuksja', zorza: 'Mięta', grafit: 'Stal', platki: 'Pomarańcza', pastel: 'Fiolet' };
+// Style kafelków. Wygląd każdego jest w style.css pod [data-tile="…"].
+export const TILES = { szklo: 'Szkło', krople: 'Krople', kanty: 'Kanty', kontur: 'Kontur', neon: 'Neon', karty: 'Karty', barwne: 'Barwne', plaskie: 'Płaskie' };
+// Paleta z ciemnego tła na jasnym byłaby nieczytelna (i odwrotnie), więc zmienia się jej jasność, a odcień zostaje.
+export function hues(palette = options.palette) {
+  const t = THEMES[options.theme], p = THEMES[palette] ?? t;
+  return p.light === t.light ? p.colors : p.colors.map((c) => `oklch(from ${c} ${t.light ? 0.54 : 0.79} ${t.light ? 'c' : 'calc(c * .85)'} h)`);
+}
 export const VIVID = { white: ['Białe', 0], soft: ['Stonowane', 0.5], full: ['Żywe', 1] };
 
 const KEY = 'ustawienia';
-export const options = { theme: 'jezioro', vivid: 'full', clear: matchMedia('(prefers-reduced-transparency: reduce)').matches ? 0 : 65, map: true };
+export const options = { theme: 'jezioro', palette: 'auto', tile: 'szklo', vivid: 'full', clear: matchMedia('(prefers-reduced-transparency: reduce)').matches ? 0 : 65, map: true };
 try {
   const old = localStorage.getItem('szklo');
   if (old !== null) options.clear = +old;
   Object.assign(options, JSON.parse(localStorage.getItem(KEY)) ?? {});
 } catch { /* prywatne okno */ }
 if (!THEMES[options.theme]) options.theme = 'jezioro';
+if (!PALETTES[options.palette]) options.palette = 'auto';
+if (!TILES[options.tile]) options.tile = 'szklo';
 if (!VIVID[options.vivid]) options.vivid = 'full';
 if (!(options.clear >= 0 && options.clear <= 100)) options.clear = 65;
 
@@ -43,11 +54,11 @@ export function save(change) {
 }
 
 export function paint(setHaze) {
-  const t = THEMES[options.theme], root = document.documentElement, set = (k, v) => root.style.setProperty(k, v);
-  root.dataset.theme = options.theme; root.classList.toggle('light', t.light);
-  [...'abcde'].forEach((k, i) => set(`--${k}`, t.colors[i]));
+  const t = THEMES[options.theme], accent = THEMES[options.palette] ?? t, colors = hues(), root = document.documentElement, set = (k, v) => root.style.setProperty(k, v);
+  root.dataset.theme = options.theme; root.dataset.tile = options.tile; root.classList.toggle('light', t.light);
+  [...'abcde'].forEach((k, i) => set(`--${k}`, colors[i]));
   set('--vivid', `${VIVID[options.vivid][1] * 100}%`); set('--clear', options.clear / 100);
-  set('--t1', t.tint[0]); set('--t2', t.tint[1]); set('--active', t.active); set('--logo', t.logo);
+  set('--t1', t.tint[0]); set('--t2', t.tint[1]); set('--active', accent.active); set('--logo', accent.logo);
   const photo = document.getElementById('photo'), narrow = matchMedia('(max-width: 699px) and (orientation: portrait)').matches;
   photo.style.backgroundImage = t.photo ? `${t.wash}, url(tla/${options.theme}${narrow ? '-telefon' : ''}.webp)` : '';
   document.querySelector('meta[name="theme-color"]').content = t.active;
