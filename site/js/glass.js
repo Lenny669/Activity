@@ -3,7 +3,13 @@
 // Filtr SVG w backdrop-filter działa w przeglądarkach Chromium. Pozostałe dostają rozmyte szkło z CSS.
 const REFRACTS = /\bChrome\//.test(navigator.userAgent) && !matchMedia('(prefers-reduced-transparency: reduce)').matches;
 const defs = document.getElementById('filters');
-let seq = 0;
+let seq = 0, haze = 9;
+
+// Rozmycie szkła w pikselach, wspólne dla wszystkich kafelków.
+export function setHaze(px) {
+  haze = px;
+  for (const b of defs.querySelectorAll('feGaussianBlur')) b.setAttribute('stdDeviation', px);
+}
 
 function profile(thickness, bezel, ior, n = 96) {
   const h = (x) => Math.pow(1 - Math.pow(1 - x, 4), 0.25);
@@ -41,12 +47,11 @@ function build(el, id) {
   if (w < 8 || h < 8) return;
   const r = Math.floor(Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2));
   const bezel = Math.max(2, Math.min(+el.dataset.bezel || 26, r - 1));
-  const blur = el.dataset.blur ?? 5;
   const prof = profile(+el.dataset.depth || 60, bezel, 1.5);
   const max = Math.max(...prof.map(Math.abs)) || 1;
   document.getElementById(id)?.remove();
   defs.insertAdjacentHTML('beforeend', `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse">
-    <feGaussianBlur in="SourceGraphic" stdDeviation="${blur}" result="b"/>
+    <feGaussianBlur in="SourceGraphic" stdDeviation="${haze}" result="b"/>
     <feImage href="${map(w, h, r, bezel, prof, max)}" x="0" y="0" width="${w}" height="${h}" result="m"/>
     <feDisplacementMap in="b" in2="m" scale="${max}" xChannelSelector="R" yChannelSelector="G" result="d"/>
     <feColorMatrix in="d" type="saturate" values="1.35"/></filter>`);

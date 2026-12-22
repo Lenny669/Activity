@@ -1,4 +1,4 @@
-import { glaze } from './glass.js';
+import { glaze, setHaze } from './glass.js';
 import { bars, bubbles, donut, el, hint, icon, lines, ring, route, stacked } from './charts.js';
 import { KINDS, fmt, hm, level, lifts, mean, muscleSets, norm, num, plural, prepare, readiness, rolling, week, weeks } from './model.js';
 import { forget, openRemembered, openWith } from './vault.js';
@@ -17,7 +17,7 @@ const pace = (a) => { const s = Math.round((a.min / a.km) * 60); return `${Math.
 const GLYPH = { run: 'footprints', ride: 'bike', strength: 'dumbbell', other: 'activity' };
 const NAME = { garmin: 'Garmin', strava: 'Strava', hevy: 'Hevy' };
 
-const tile = (label, chip, cls, ...body) => el('section', { class: `tile glass ${cls ?? ''}`, 'data-bezel': 12, 'data-depth': 24, 'data-blur': 14 },
+const tile = (label, chip, cls, ...body) => el('section', { class: `tile glass ${cls ?? ''}`, 'data-bezel': 12, 'data-depth': 24 },
   el('header', {}, el('h2', {}, label), chip && el('span', { class: 'chip' }, chip)), ...body);
 const big = (v, unit) => el('p', { class: 'big' }, v, unit && el('small', {}, unit));
 const note = (t) => el('p', { class: 'note' }, t);
@@ -177,6 +177,19 @@ function start(raw) {
   $('lock').hidden = true; $('app').hidden = $('rail').hidden = false;
   intro(); render();
 }
+
+// ---------- przezroczystość szkła ----------
+const range = $('range');
+function clear(v) {
+  document.documentElement.style.setProperty('--clear', v / 100);
+  setHaze(20 - 0.19 * v);
+  range.value = v; $('percent').textContent = `${v}%`;
+}
+let saved = null;
+try { saved = localStorage.getItem('szklo'); } catch { /* prywatne okno */ }
+clear(saved !== null && +saved >= 0 && +saved <= 100 ? +saved : matchMedia('(prefers-reduced-transparency: reduce)').matches ? 0 : 65);
+range.addEventListener('input', () => clear(+range.value));
+range.addEventListener('change', () => { try { localStorage.setItem('szklo', range.value); } catch { /* prywatne okno */ } });
 
 const get = async (url) => { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? r.json() : null; };
 

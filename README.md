@@ -10,6 +10,8 @@ GitHub Actions pobiera dane kilka razy dziennie, szyfruje je Twoim hasłem i pub
 - **Treningi**: lista, godziny tydzień po tygodniu, podział czasu oraz ciężary i serie z Hevy.
 - **Źródła**: czy każda aplikacja działa i kiedy ostatnio pobrano z niej dane.
 
+Ikona kropli otwiera suwak przezroczystości szkła. Ustawienie zapamiętuje przeglądarka na danym urządzeniu.
+
 Gotowość liczy ta strona, a nie Garmin: porównuje HRV, tętno spoczynkowe i sen z Twoimi 60 poprzednimi dniami. 50 to typowy dzień.
 
 Ten sam trening z kilku aplikacji pojawia się raz: serie z Hevy, tętno z Garmina.
