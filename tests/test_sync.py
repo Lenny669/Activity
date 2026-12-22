@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from sync import crypt, garmin, hevy, main, strava
+from sync import crypt, garmin, hevy, keys, main, strava
 from sync.common import activity, kind_of, parse_utc
 from sync.merge import combine
 
@@ -104,3 +104,32 @@ def test_strava_rotates_token_and_drops_old_copy(monkeypatch):
     monkeypatch.setattr(strava, "fetch", boom)
     assert main.build(env, st, NOW + timedelta(days=3))["activities"]
     assert main.build(env, st, NOW + timedelta(days=8))["activities"] == []
+
+
+TEMPLATE = """Name:   DASHBOARD_PASSWORD
+Secret: moje dlugie haslo 1
+
+Name:   GARMIN_PERSONAL_API_KEY
+Secret: GCDC_a.b.c+/=
+
+Name:   STRAVA_CLIENT_ID
+Secret: 987
+STRAVA_CLIENT_SECRET=abc
+HEVY_API_KEY: "h-1"
+
+Name:   STRAVA_CODE
+Secret: xxxxxxxxxxxx
+"""
+PARSED = {"DASHBOARD_PASSWORD": "moje dlugie haslo 1", "GARMIN_PERSONAL_API_KEY": "GCDC_a.b.c+/=",
+          "STRAVA_CLIENT_ID": "987", "STRAVA_CLIENT_SECRET": "abc", "HEVY_API_KEY": "h-1"}
+
+
+def test_keys_from_pasted_template():
+    assert keys.load({"KLUCZE": TEMPLATE}) == PARSED
+    assert keys.load({"DASHBOARD_PASSWORD": TEMPLATE.replace("\n", "\r\n"), "HEVY_API_KEY": ""}) == PARSED
+    assert keys.load({"KLUCZE": TEMPLATE, "STRAVA_CODE": " c1 "}) == {**PARSED, "STRAVA_CODE": "c1"}
+
+
+def test_plain_secrets_are_untouched():
+    assert keys.load({"DASHBOARD_PASSWORD": "pies: kot = 123456 x", "GARMIN_PERSONAL_API_KEY": "k"}) == {
+        "DASHBOARD_PASSWORD": "pies: kot = 123456 x", "GARMIN_PERSONAL_API_KEY": "k"}

@@ -15,6 +15,19 @@ Ten sam trening z kilku aplikacji pojawia się raz: serie z Hevy, tętno z Garmi
 
 Na Windowsie pobierz i uruchom [Activity-konfiguracja.cmd](Activity-konfiguracja.cmd) (przycisk **Download raw file**). Zaloguj się do GitHuba i wklej klucze w pola. Kreator zapisze sekrety, włączy GitHub Pages, połączy Stravę i uruchomi stronę. Żeby zmienić klucz, uruchom go ponownie.
 
+## Wszystkie klucze w jednym miejscu
+
+Zamiast dodawać sekrety osobno, możesz utworzyć jeden o nazwie `KLUCZE` i wkleić do niego całość. Zbędne linie usuń:
+
+```
+DASHBOARD_PASSWORD=
+GARMIN_PERSONAL_API_KEY=
+HEVY_API_KEY=
+STRAVA_CLIENT_ID=
+STRAVA_CLIENT_SECRET=
+STRAVA_CODE=
+```
+
 ## Uruchomienie ręczne
 
 1. **Settings → Pages → Source**: wybierz **GitHub Actions**.

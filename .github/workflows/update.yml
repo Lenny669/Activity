@@ -26,7 +26,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     env:
       DASHBOARD_TZ: ${{ vars.DASHBOARD_TZ }}
-      HAS_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD != '' }}
+      HAS_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD != '' || secrets.KLUCZE != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -40,13 +40,14 @@ jobs:
         if: env.HAS_PASSWORD == 'true'
         run: |
           mkdir -p state
-          if git fetch -q --depth 1 origin state; then
+          if git fetch -q --depth 1 origin state 2>/dev/null; then
             git show FETCH_HEAD:state.enc.json > state/state.enc.json
           fi
 
       - name: Pobierz i zaszyfruj dane
         if: env.HAS_PASSWORD == 'true'
         env:
+          KLUCZE: ${{ secrets.KLUCZE }}
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
           GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
           HEVY_API_KEY: ${{ secrets.HEVY_API_KEY }}

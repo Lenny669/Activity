@@ -13,7 +13,7 @@ from pathlib import Path
 
 import requests
 
-from . import crypt, garmin, hevy, strava
+from . import crypt, garmin, hevy, keys, strava
 from .common import TZ
 from .merge import combine
 
@@ -26,8 +26,14 @@ OUT = ROOT / "site/data/data.enc.json"
 STATE = ROOT / "state/state.enc.json"
 
 
+class CodeExpired(Exception):
+    pass
+
+
 def explain(e: Exception) -> str:
     """Krótki opis błędu bez adresów i kluczy (logi mogą być publiczne)."""
+    if isinstance(e, CodeExpired):
+        return "Strava nie przyjęła kodu. Zwykle znaczy to, że wygasł. Pobierz nowy STRAVA_CODE."
     code = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
     if code in (400, 401, 403):
         return f"Odmowa dostępu ({code}). Sprawdź klucz lub jego ważność."
@@ -61,7 +67,12 @@ def sync_strava(env, st, today, first):
     if saved and st.get("strava_code") == code:
         access, st["strava_token"] = strava.get_token(*args, refresh_token=saved)
     else:  # pierwsze połączenie albo nowy kod
-        access, st["strava_token"] = strava.get_token(*args, code=code)
+        try:
+            access, st["strava_token"] = strava.get_token(*args, code=code)
+        except requests.HTTPError as e:
+            if e.response.status_code == 400:
+                raise CodeExpired from None
+            raise
         st["strava_code"] = code
     return {"activities": strava.fetch(access, first)}
 
@@ -107,14 +118,21 @@ def build(env, st, now):
             "days": out_days, "activities": combine(acts)}
 
 
+def fail(message):
+    print(f"::error::{message}")
+    sys.exit(1)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
-    env = {k: v.strip() for k, v in os.environ.items()}
+    env = keys.load(os.environ)
+    for name in keys.NAMES:  # same nazwy, bez wartości
+        log.info("%s: %s", name, "jest" if env.get(name) else "brak")
     password = env.get("DASHBOARD_PASSWORD", "")
     try:
         crypt.check_password(password)
     except ValueError as e:
-        sys.exit(str(e))
+        fail(str(e))
     st, salt = {}, None
     if STATE.exists():
         box = json.loads(STATE.read_text())
@@ -125,7 +143,7 @@ def main():
             log.warning("Hasło się zmieniło, pobieram wszystko od nowa.")
     data = build(env, st, datetime.now(timezone.utc))
     if all(s["state"] == "off" for s in data["sources"].values()):
-        sys.exit("Nie ma jeszcze żadnych kluczy w sekretach repozytorium.")
+        fail("Nie ma kluczy Garmina, Hevy ani kompletu Stravy. Dodaj je w Settings → Secrets and variables → Actions.")
     for path, obj in ((OUT, data), (STATE, st)):
         path.parent.mkdir(parents=True, exist_ok=True)
         box = crypt.encrypt(obj, password, salt)
